@@ -1,0 +1,160 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+const DIST_DIR = path.join(ROOT, 'dist');
+const TARGETS = ['chrome', 'firefox'];
+
+const STATIC_COPY_ENTRIES = [
+  { from: 'src/popup', to: 'src/popup' },
+  { from: 'src/themes.js', to: 'src/themes.js' },
+  { from: 'src/utils', to: 'src/utils' },
+];
+
+const BUNDLE_ENTRIES = [
+  'src/content/early.js',
+  'src/content/engine.js',
+  'src/background.js',
+];
+
+const IMPORT_RE = /^import\s+(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]\s*;?\s*$/gm;
+const EXPORT_DECL_RE = /^export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm;
+const EXPORT_LIST_RE = /^export\s*\{[^}]*\}\s*;?\s*$/gm;
+const EXPORT_DEFAULT_RE = /^export\s+default\s+/gm;
+
+/**
+ * Resolve and inline relative ES module imports into a single IIFE script.
+ * @param {string} entryRelPath
+ * @returns {string}
+ */
+function bundleToIife(entryRelPath) {
+  const visited = new Set();
+
+  /**
+   * @param {string} absPath
+   * @returns {string}
+   */
+  function collect(absPath) {
+    const resolved = path.resolve(absPath);
+    if (visited.has(resolved)) {
+      return '';
+    }
+    visited.add(resolved);
+
+    const raw = fs.readFileSync(resolved, 'utf8');
+    const deps = [];
+
+    for (const match of raw.matchAll(IMPORT_RE)) {
+      const specifier = match[1];
+      if (specifier.startsWith('.')) {
+        const depPath = path.resolve(path.dirname(resolved), specifier);
+        const depCode = collect(depPath);
+        if (depCode) {
+          deps.push(depCode);
+        }
+      }
+    }
+
+    const stripped = raw
+      .replace(IMPORT_RE, '')
+      .replace(EXPORT_DECL_RE, '')
+      .replace(EXPORT_LIST_RE, '')
+      .replace(EXPORT_DEFAULT_RE, '')
+      .trim();
+
+    return [...deps, stripped].filter(Boolean).join('\n\n');
+  }
+
+  let bundled = collect(path.join(ROOT, entryRelPath));
+
+  if (bundled.includes('__MIDNIGHT_ENGINE_CSS__')) {
+    const cssPath = path.join(ROOT, 'src/content/styles.css');
+    const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
+    bundled = bundled.replaceAll('__MIDNIGHT_ENGINE_CSS__', () => cssLiteral);
+  }
+
+  return `(() => {\n'use strict';\n${bundled}\n})();\n`;
+}
+
+/**
+ * Build browser-specific manifest.json from manifest.common.json.
+ * @param {Record<string, unknown>} commonManifest
+ * @param {'chrome' | 'firefox'} target
+ * @returns {Record<string, unknown>}
+ */
+function createManifest(commonManifest, target) {
+  if (target === 'chrome') {
+    return {
+      ...commonManifest,
+      background: {
+        service_worker: 'src/background.js',
+      },
+    };
+  }
+
+  return {
+    ...commonManifest,
+    background: {
+      scripts: ['src/background.js'],
+    },
+    browser_specific_settings: {
+      gecko: {
+        id: 'midnight@ak.project',
+        strict_min_version: '109.0',
+      },
+    },
+  };
+}
+
+/**
+ * Build Chrome and Firefox extension bundles into dist/.
+ */
+function build() {
+  const commonManifestPath = path.join(ROOT, 'manifest.common.json');
+  const commonManifest = JSON.parse(fs.readFileSync(commonManifestPath, 'utf8'));
+
+  fs.rmSync(DIST_DIR, { recursive: true, force: true });
+  fs.mkdirSync(DIST_DIR, { recursive: true });
+
+  const bundledOutputs = new Map();
+  for (const entry of BUNDLE_ENTRIES) {
+    bundledOutputs.set(entry, bundleToIife(entry));
+  }
+
+  const summary = [];
+
+  for (const target of TARGETS) {
+    const targetDir = path.join(DIST_DIR, target);
+    fs.mkdirSync(targetDir, { recursive: true });
+
+    for (const { from, to } of STATIC_COPY_ENTRIES) {
+      const srcPath = path.join(ROOT, from);
+      const destPath = path.join(targetDir, to);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.cpSync(srcPath, destPath, { recursive: true });
+    }
+
+    for (const [entry, code] of bundledOutputs.entries()) {
+      const destPath = path.join(targetDir, entry);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, code, 'utf8');
+    }
+
+    const manifest = createManifest(commonManifest, target);
+    const manifestPath = path.join(targetDir, 'manifest.json');
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+    summary.push(`  - ${target}: ${path.relative(ROOT, targetDir)} (manifest.json, ${BUNDLE_ENTRIES.length} bundles, ${STATIC_COPY_ENTRIES.length} static entries)`);
+  }
+
+  console.log('Midnight build complete:');
+  for (const line of summary) {
+    console.log(line);
+  }
+}
+
+build();

@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Midnight",
+  "version": "1.0.0",
+  "description": "Turn any light-mode website into a comfortable, aesthetic dark-mode experience with curated palettes.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Midnight"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/early.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/engine.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

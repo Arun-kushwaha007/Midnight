@@ -1,0 +1,51 @@
+html {
+  filter: brightness(var(--midnight-brightness, 100%)) contrast(var(--midnight-contrast, 100%)) !important;
+}
+
+html,
+body {
+  background-color: var(--midnight-bg) !important;
+  color: var(--midnight-text) !important;
+}
+
+::selection {
+  background-color: var(--midnight-selection) !important;
+  color: var(--midnight-text) !important;
+}
+
+[data-midnight-bg="surface"] {
+  background-color: var(--midnight-surface) !important;
+  border-color: var(--midnight-border) !important;
+}
+
+[data-midnight-bg="surfaceAlt"] {
+  background-color: var(--midnight-surface-alt) !important;
+  border-color: var(--midnight-border) !important;
+}
+
+[data-midnight-text="primary"] {
+  color: var(--midnight-text) !important;
+}
+
+[data-midnight-text="muted"] {
+  color: var(--midnight-text-muted) !important;
+}
+
+a[data-midnight-text],
+a {
+  color: var(--midnight-link) !important;
+}
+
+pre,
+code,
+.highlight,
+.blob-wrapper {
+  background-color: var(--midnight-code-bg) !important;
+  border-color: var(--midnight-border) !important;
+}
+
+img,
+video,
+[role="img"] {
+  filter: brightness(var(--midnight-media-dim, 0.9)) !important;
+}

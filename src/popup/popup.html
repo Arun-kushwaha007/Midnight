@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Midnight</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header class="popup-header">
+      <div class="brand-wrap">
+        <div class="mascot" id="mascot" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" class="mascot-svg">
+            <circle cx="18" cy="18" r="16" class="mascot-halo" />
+            <path
+              class="mascot-moon"
+              d="M21.5 8.5a9.5 9.5 0 1 0 6 16.8A8.2 8.2 0 0 1 21.5 8.5Z"
+            />
+            <circle cx="15.5" cy="17.5" r="1.1" class="mascot-eye" />
+            <circle cx="20.5" cy="18.2" r="1.1" class="mascot-eye" />
+            <path d="M16.5 20.6q1.4 1.1 2.8 0" class="mascot-smile" />
+            <circle cx="13.8" cy="19.3" r="1.2" class="mascot-blush" />
+            <circle cx="22.1" cy="19.8" r="1.2" class="mascot-blush" />
+            <circle cx="27" cy="10" r="1.1" class="mascot-star star-1" />
+            <circle cx="29.5" cy="14.5" r="0.8" class="mascot-star star-2" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-row">
+            <h1 class="brand-title">Midnight</h1>
+            <span id="site-pill" class="site-pill">Ready</span>
+          </div>
+          <span id="status-caption" class="status-caption">Snoozing in daylight</span>
+        </div>
+      </div>
+
+      <label class="sky-switch" for="toggle-enabled" title="Toggle Midnight">
+        <input
+          type="checkbox"
+          id="toggle-enabled"
+          role="switch"
+          aria-label="Toggle Midnight dark mode"
+        />
+        <span class="sky-track" aria-hidden="true">
+          <span class="sky-stars">✦</span>
+          <span class="sky-thumb"></span>
+        </span>
+      </label>
+    </header>
+
+    <div id="restricted-banner" class="restricted-banner" role="status" hidden>
+      <span aria-hidden="true">🌙</span>
+      <span>Internal browser pages stay in their own theme.</span>
+    </div>
+
+    <main class="popup-main">
+      <!-- Live Interactive Mini Browser Preview -->
+      <section class="preview-card" aria-label="Live theme preview">
+        <div class="preview-chrome">
+          <div class="preview-dots" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <span class="preview-url" id="preview-theme-name">Dracula</span>
+          <span class="preview-badge" id="preview-badge">OFF</span>
+        </div>
+        <div class="preview-viewport" id="preview-viewport">
+          <div class="preview-content">
+            <div class="preview-text-col">
+              <div class="preview-heading">Cozy night reading</div>
+              <div class="preview-copy">
+                Easy on the eyes · <span class="preview-link">Explore</span>
+              </div>
+              <div class="preview-code"><code>const mood = "cozy";</code></div>
+            </div>
+            <div class="preview-media" id="preview-media" aria-hidden="true">
+              <svg viewBox="0 0 44 36" width="44" height="36">
+                <rect width="44" height="36" rx="6" fill="#7dd3fc" />
+                <circle cx="33" cy="10" r="4.5" fill="#fde047" />
+                <path d="M0 28 L14 15 L25 25 L33 18 L44 28 L44 36 L0 36 Z" fill="#10b981" />
+                <path d="M18 36 L29 21 L44 36 Z" fill="#059669" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Theme Stickers -->
+      <section id="themes-section" class="panel" aria-labelledby="themes-heading">
+        <div class="section-header">
+          <h2 id="themes-heading" class="section-title">Palette</h2>
+          <span class="section-hint">7 cozy moods</span>
+        </div>
+        <div id="theme-grid" class="theme-grid" role="group" aria-label="Color themes"></div>
+      </section>
+
+      <!-- Sliders + Quick Moods -->
+      <section id="sliders-section" class="panel" aria-labelledby="sliders-heading">
+        <div class="section-header">
+          <h2 id="sliders-heading" class="section-title">Fine-Tune</h2>
+          <div class="mood-pills" role="group" aria-label="Quick presets">
+            <button type="button" class="mood-pill" data-preset="cozy">Cozy</button>
+            <button type="button" class="mood-pill" data-preset="balanced">Balanced</button>
+            <button type="button" class="mood-pill" data-preset="crisp">Crisp</button>
+          </div>
+          <button type="button" id="btn-reset" class="btn-reset-mini" title="Reset to defaults">
+            ↺ Reset
+          </button>
+        </div>
+
+        <div class="slider-list">
+          <div class="slider-row">
+            <label for="slider-contrast" class="slider-label">
+              <span class="slider-icon" aria-hidden="true">◐</span>Contrast
+            </label>
+            <input
+              type="range"
+              id="slider-contrast"
+              class="slider-input"
+              min="50"
+              max="150"
+              value="100"
+            />
+            <output id="val-contrast" class="slider-value" for="slider-contrast">100%</output>
+          </div>
+
+          <div class="slider-row">
+            <label for="slider-brightness" class="slider-label">
+              <span class="slider-icon" aria-hidden="true">☀</span>Brightness
+            </label>
+            <input
+              type="range"
+              id="slider-brightness"
+              class="slider-input"
+              min="50"
+              max="150"
+              value="100"
+            />
+            <output id="val-brightness" class="slider-value" for="slider-brightness">100%</output>
+          </div>
+
+          <div class="slider-row">
+            <label for="slider-media-dim" class="slider-label">
+              <span class="slider-icon" aria-hidden="true">🖼</span>Media Dim
+            </label>
+            <input
+              type="range"
+              id="slider-media-dim"
+              class="slider-input"
+              min="50"
+              max="100"
+              value="90"
+            />
+            <output id="val-media-dim" class="slider-value" for="slider-media-dim">90%</output>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

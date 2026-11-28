@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Midnight Extension Test Fixture</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #ffffff;
+      color: #111111;
+      line-height: 1.6;
+    }
+
+    header {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      color: #0f172a;
+    }
+
+    nav {
+      display: flex;
+      gap: 16px;
+    }
+
+    nav a {
+      color: #1d4ed8;
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    nav a:hover {
+      text-decoration: underline;
+    }
+
+    main {
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 0 24px;
+      display: grid;
+      gap: 24px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    .card h2 {
+      margin-top: 0;
+      color: #1e293b;
+    }
+
+    .timestamp {
+      color: #64748b;
+      font-size: 0.875rem;
+      margin-bottom: 12px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+      border: 1px solid #1d4ed8;
+      border-radius: 6px;
+      padding: 8px 16px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .btn-secondary {
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 8px 16px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    form {
+      display: grid;
+      gap: 12px;
+      max-width: 480px;
+    }
+
+    label {
+      display: grid;
+      gap: 4px;
+      font-weight: 500;
+      color: #1e293b;
+    }
+
+    input,
+    select,
+    textarea {
+      background: #ffffff;
+      color: #111111;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
+      padding: 8px 10px;
+      font: inherit;
+    }
+
+    pre {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+    }
+
+    .media-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .media-grid img,
+    .media-grid svg,
+    .media-grid video {
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Midnight Fixture</h1>
+    <nav aria-label="Primary">
+      <a href="#overview">Overview</a>
+      <a href="#forms">Forms</a>
+      <a href="#code">Code</a>
+      <a href="#media">Media</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="overview" class="card">
+      <h2>Article Summary Card</h2>
+      <p class="timestamp">Published November 28, 2026 &middot; 4 min read</p>
+      <p>
+        This is a standard light-mode page with high-contrast dark text on a white surface.
+        It also includes <a href="#code">inline links</a> and muted metadata.
+      </p>
+      <div class="actions">
+        <button type="button" class="btn-primary">Primary Action</button>
+        <button type="button" class="btn-secondary">Secondary Action</button>
+      </div>
+    </section>
+
+    <section id="forms" class="card">
+      <h2>Form Controls</h2>
+      <form>
+        <label>
+          Display Name
+          <input type="text" value="Ada Lovelace" placeholder="Enter your name" />
+        </label>
+        <label>
+          Preferred Palette
+          <select>
+            <option value="dracula">Dracula</option>
+            <option value="nord">Nord</option>
+            <option value="tokyonight">Tokyo Night</option>
+          </select>
+        </label>
+        <label>
+          Notes
+          <textarea rows="3">Testing light-mode form inputs and contrast adaptation.</textarea>
+        </label>
+      </form>
+    </section>
+
+    <section id="code" class="card">
+      <h2>Syntax-Highlighted Code Block</h2>
+      <pre><code><span style="color: #222288;">const</span> <span style="color: #111111;">greeting</span> = <span style="color: #0b6623;">"Hello, Midnight!"</span>;
+<span style="color: #444444;">// Dark comment and identifiers for contrast boosting tests</span>
+<span style="color: #222288;">function</span> <span style="color: #111111;">render</span>(<span style="color: #333333;">theme</span>) {
+  <span style="color: #222288;">return</span> <span style="color: #111111;">theme</span>.<span style="color: #1a1a66;">accent</span>;
+}</code></pre>
+    </section>
+
+    <section id="media" class="card">
+      <h2>Media Preservation</h2>
+      <div class="media-grid">
+        <img
+          src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='80' viewBox='0 0 120 80'><rect width='120' height='80' fill='%233b82f6'/><circle cx='60' cy='40' r='22' fill='%23facc15'/></svg>"
+          alt="Sample inline data-URI image"
+          width="120"
+          height="80"
+        />
+
+        <svg width="120" height="80" viewBox="0 0 120 80" role="img" aria-label="Sample inline SVG">
+          <rect width="120" height="80" rx="8" fill="#10b981" />
+          <path d="M24 56 L60 20 L96 56 Z" fill="#ffffff" />
+        </svg>
+
+        <video
+          width="160"
+          height="90"
+          controls
+          poster="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='90'><rect width='160' height='90' fill='%230f172a'/><text x='50%25' y='52%25' fill='%23ffffff' font-family='sans-serif' font-size='14' text-anchor='middle'>Video</text></svg>"
+        ></video>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

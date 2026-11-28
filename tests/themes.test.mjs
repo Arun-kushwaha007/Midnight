@@ -16,10 +16,20 @@ const EXPECTED_THEME_IDS = [
   'onedark',
   'catppuccin',
   'solarized',
-  'neotokyo',
-  'eva01',
+  'demonslayer',
+  'jjk',
+  'spyxfamily',
+  'chainsawman',
   'ghibli',
-  'moonprism',
+  'rezero',
+  'zerotwo',
+  'megumin',
+  'dragonmaid',
+  'bunny',
+  'miku',
+  'eva',
+  'sao',
+  'killlakill',
   'sakuramilk',
   'matchanight',
   'berrychoco',
@@ -47,7 +57,7 @@ const EXPECTED_KEYS = ['id', 'name', 'category', ...COLOR_TOKEN_KEYS];
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 describe('THEMES', () => {
-  it('contains all 19 curated theme IDs across coder, anime, cute, and cinema', () => {
+  it('contains all 29 curated theme IDs across coder, anime, cute, and cinema', () => {
     assert.deepEqual(Object.keys(THEMES), EXPECTED_THEME_IDS);
   });
 
@@ -105,6 +115,7 @@ describe('themeToCssVars', () => {
       contrast: 110,
       brightness: 95,
       mediaDim: 85,
+      sepia: 20,
     });
 
     assert.ok(cssVars.includes('--midnight-bg: #282a36;'));
@@ -120,6 +131,7 @@ describe('themeToCssVars', () => {
     assert.ok(cssVars.includes('--midnight-contrast: 110%;'));
     assert.ok(cssVars.includes('--midnight-brightness: 95%;'));
     assert.ok(cssVars.includes('--midnight-media-dim: 0.85;'));
+    assert.ok(cssVars.includes('--midnight-sepia: 20%;'));
   });
 
   it('uses default settings when settings argument is omitted', () => {
@@ -128,5 +140,6 @@ describe('themeToCssVars', () => {
     assert.ok(cssVars.includes('--midnight-contrast: 100%;'));
     assert.ok(cssVars.includes('--midnight-brightness: 100%;'));
     assert.ok(cssVars.includes('--midnight-media-dim: 0.9;'));
+    assert.ok(cssVars.includes('--midnight-sepia: 0%;'));
   });
 });

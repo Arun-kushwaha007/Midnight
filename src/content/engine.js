@@ -1,36 +1,26 @@
 import { getTheme, themeToCssVars } from '../themes.js';
 import { parseColor, getRelativeLuminance, boostContrastForDarkBg } from '../utils/color.js';
 import { getSettings } from '../utils/storage.js';
+import { resolveCompanion } from '../utils/buddies.js';
+import { playCompanionAudio } from '../utils/audio.js';
 
 const ENGINE_CSS = typeof __MIDNIGHT_ENGINE_CSS__ === 'string' ? __MIDNIGHT_ENGINE_CSS__ : '';
 
 const EARLY_STYLE_ID = 'midnight-early-style';
 const ENGINE_STYLE_ID = 'midnight-engine-style';
+const BUDDY_ID = 'midnight-anime-buddy';
 const DEBOUNCE_MS = 150;
 const BATCH_BUDGET_MS = 12;
 
-const SKIP_TAGS = new Set([
-  'IMG',
-  'VIDEO',
-  'CANVAS',
-  'SVG',
-  'IFRAME',
-  'SCRIPT',
-  'STYLE',
-  'NOSCRIPT',
-  'LINK',
-  'META',
-]);
-
-const MIDNIGHT_ATTRS = [
-  'data-midnight-bg',
-  'data-midnight-text',
-  'data-midnight-code-fg',
-  'data-midnight-orig-color',
-];
+const SKIP_TAGS = new Set(['IMG', 'VIDEO', 'CANVAS', 'SVG', 'IFRAME', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META']);
+const MIDNIGHT_ATTRS = ['data-midnight-bg', 'data-midnight-text', 'data-midnight-code-fg', 'data-midnight-orig-color'];
 
 let isActive = false;
+let currentSettings = null;
 let currentTheme = getTheme();
+let buddyDismissed = false;
+let buddyBubbleTimer = null;
+let quoteIndex = 0;
 let observer = null;
 let debounceTimer = null;
 let rafId = null;
@@ -185,7 +175,12 @@ function startObserver() {
     let hasRelevant = false;
     for (const mutation of mutations) {
       const target = mutation.target;
-      if (target?.id === EARLY_STYLE_ID || target?.id === ENGINE_STYLE_ID) {
+      if (
+        target?.id === EARLY_STYLE_ID ||
+        target?.id === ENGINE_STYLE_ID ||
+        target?.id === BUDDY_ID ||
+        target?.closest?.(`#${BUDDY_ID}`)
+      ) {
         continue;
       }
       if (mutation.type === 'attributes') {
@@ -199,7 +194,12 @@ function startObserver() {
       }
       if (mutation.type === 'childList') {
         for (const node of mutation.addedNodes) {
-          if (node.nodeType === 1 && node.id !== EARLY_STYLE_ID && node.id !== ENGINE_STYLE_ID) {
+          if (
+            node.nodeType === 1 &&
+            node.id !== EARLY_STYLE_ID &&
+            node.id !== ENGINE_STYLE_ID &&
+            node.id !== BUDDY_ID
+          ) {
             pendingMutationRoots.add(node);
             hasRelevant = true;
           }
@@ -228,11 +228,183 @@ function startObserver() {
   });
 }
 
+function removeAnimeBuddy() {
+  if (buddyBubbleTimer !== null) {
+    globalThis.clearTimeout(buddyBubbleTimer);
+    buddyBubbleTimer = null;
+  }
+  document.getElementById(BUDDY_ID)?.remove();
+}
+
+function triggerBuddyInteraction(container, buddy, theme, settings = currentSettings) {
+  let bubble = container.querySelector('.midnight-buddy-bubble');
+  if (!bubble) {
+    bubble = document.createElement('div');
+    bubble.className = 'midnight-buddy-bubble';
+    container.appendChild(bubble);
+  }
+  const quotes = buddy.quotes?.length ? buddy.quotes : [buddy.quote ?? `${theme.name} ✨`];
+  const jaQuotes = buddy.japanese?.length ? buddy.japanese : [];
+  const idx = quoteIndex;
+  const quote = quotes[idx % quotes.length];
+  const ja = jaQuotes.length ? jaQuotes[idx % jaQuotes.length] : '';
+
+  bubble.replaceChildren();
+  if (ja) {
+    const jaEl = document.createElement('div');
+    jaEl.className = 'midnight-bubble-ja';
+    jaEl.textContent = ja;
+    bubble.appendChild(jaEl);
+  }
+  const enEl = document.createElement('div');
+  enEl.className = 'midnight-bubble-en';
+  enEl.textContent = quote;
+  bubble.appendChild(enEl);
+
+  bubble.style.left = '';
+  bubble.style.right = '';
+  const rect = container.getBoundingClientRect();
+  const winW = window.innerWidth;
+  container.classList.toggle('bubble-on-left', rect.left + rect.width / 2 < winW / 2);
+  container.classList.toggle('bubble-below', rect.top < 120);
+
+  const bRect = bubble.getBoundingClientRect();
+  if (bRect.left < 10) {
+    bubble.style.left = `${10 - rect.left}px`;
+    bubble.style.right = 'auto';
+  } else if (bRect.right > winW - 10) {
+    bubble.style.right = `${rect.right - (winW - 10)}px`;
+    bubble.style.left = 'auto';
+  }
+
+  playCompanionAudio(buddy, idx, settings?.companionVoice !== false);
+  quoteIndex += 1;
+
+  container.querySelectorAll('.midnight-buddy-heart').forEach((h) => h.remove());
+  const heart = document.createElement('span');
+  heart.className = 'midnight-buddy-heart';
+  const symbols = ['💖', '✨', '⭐', '🌸', '🍭'];
+  heart.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+  container.appendChild(heart);
+  globalThis.setTimeout(() => heart.remove(), 1200);
+
+  if (buddyBubbleTimer !== null) globalThis.clearTimeout(buddyBubbleTimer);
+  buddyBubbleTimer = globalThis.setTimeout(() => {
+    bubble?.remove();
+    buddyBubbleTimer = null;
+  }, 3200);
+}
+
+function syncAnimeBuddy(theme, settings = currentSettings) {
+  if (settings?.companionEnabled === false) {
+    removeAnimeBuddy();
+    return;
+  }
+  const buddy = resolveCompanion(settings?.companionId, theme?.id);
+  if (!isActive || buddyDismissed || !buddy || !document.body) {
+    removeAnimeBuddy();
+    return;
+  }
+
+  let container = document.getElementById(BUDDY_ID);
+  const buddyKey = `${buddy.id}-${settings?.companionPosition}-${settings?.companionSize}`;
+  if (container?.dataset.buddyKey === buddyKey) return;
+  removeAnimeBuddy();
+
+  container = document.createElement('div');
+  container.id = BUDDY_ID;
+  container.dataset.buddyKey = buddyKey;
+  if (settings?.companionPosition === 'bottom-left') {
+    container.classList.add('is-bottom-left');
+  }
+  if (settings?.companionSize) {
+    container.style.setProperty('--midnight-buddy-size', `${settings.companionSize}px`);
+  }
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'midnight-buddy-btn';
+  btn.setAttribute('aria-label', `${buddy.name} companion`);
+
+  if (buddy.asset) {
+    const img = document.createElement('img');
+    const assetUrl =
+      typeof chrome !== 'undefined' && chrome.runtime?.getURL
+        ? chrome.runtime.getURL(buddy.asset)
+        : buddy.asset;
+    img.src = assetUrl;
+    img.alt = buddy.name;
+    img.className = 'midnight-buddy-img';
+    btn.appendChild(img);
+  } else if (buddy.svg) {
+    btn.innerHTML = buddy.svg;
+  }
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'midnight-buddy-close';
+  closeBtn.setAttribute('aria-label', 'Hide anime companion');
+  closeBtn.textContent = '×';
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    buddyDismissed = true;
+    removeAnimeBuddy();
+  });
+
+  let isDragging = false;
+  let startX = 0, startY = 0, origX = 0, origY = 0, hasMoved = false;
+
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.target === closeBtn) return;
+    isDragging = true;
+    hasMoved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    const rect = container.getBoundingClientRect();
+    origX = rect.left;
+    origY = rect.top;
+    btn.setPointerCapture?.(e.pointerId);
+  });
+
+  btn.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
+    container.style.left = `${Math.max(10, Math.min(window.innerWidth - 80, origX + dx))}px`;
+    container.style.top = `${Math.max(10, Math.min(window.innerHeight - 80, origY + dy))}px`;
+    container.style.right = 'auto';
+    container.style.bottom = 'auto';
+  });
+
+  const endDrag = (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    btn.releasePointerCapture?.(e.pointerId);
+    if (!hasMoved) {
+      triggerBuddyInteraction(container, buddy, theme);
+    }
+  };
+
+  btn.addEventListener('pointerup', endDrag);
+  btn.addEventListener('pointercancel', endDrag);
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'midnight-buddy-wrapper';
+  wrapper.appendChild(btn);
+  wrapper.appendChild(closeBtn);
+
+  container.appendChild(wrapper);
+  document.body.appendChild(container);
+}
+
 /**
  * Disconnect observers, remove injected styles/attributes, and restore original inline colors.
  */
 export function teardown() {
   isActive = false;
+  buddyDismissed = false;
+  removeAnimeBuddy();
 
   if (observer) {
     observer.disconnect();
@@ -260,24 +432,19 @@ export function teardown() {
   }
 
   for (const attr of MIDNIGHT_ATTRS) {
-    for (const el of document.querySelectorAll(`[${attr}]`)) {
-      el.removeAttribute(attr);
-    }
+    document.querySelectorAll(`[${attr}]`).forEach((el) => el.removeAttribute(attr));
   }
 
   const rootStyle = document.documentElement?.style;
   if (rootStyle) {
-    const propsToRemove = [];
-    for (let i = 0; i < rootStyle.length; i += 1) {
-      const prop = rootStyle[i];
-      if (prop.startsWith('--midnight-')) {
-        propsToRemove.push(prop);
-      }
-    }
-    for (const prop of propsToRemove) {
-      rootStyle.removeProperty(prop);
-    }
+    const props = Array.from(rootStyle).filter((p) => p.startsWith('--midnight-'));
+    for (const p of props) rootStyle.removeProperty(p);
   }
+}
+
+function isSiteDisabled(settings) {
+  const host = globalThis.location?.hostname;
+  return Boolean(host && settings?.disabledSites?.includes(host));
 }
 
 /**
@@ -285,33 +452,43 @@ export function teardown() {
  * @param {object} settings
  */
 function activate(settings) {
+  currentSettings = settings;
+  if (isSiteDisabled(settings)) {
+    teardown();
+    return;
+  }
   const wasActive = isActive;
   isActive = true;
   applyThemeVars(settings);
+  syncAnimeBuddy(currentTheme, settings);
   if (!wasActive) {
     enqueueElements(document.documentElement);
     startObserver();
   }
 }
 
+function handleSettingsUpdate(settings) {
+  if (settings?.enabled) {
+    activate(settings);
+  } else {
+    teardown();
+  }
+}
+
 const runtimeApi = (globalThis.browser ?? globalThis.chrome)?.runtime;
 if (runtimeApi?.onMessage?.addListener) {
-  runtimeApi.onMessage.addListener((message) => {
-    if (message?.type !== 'SETTINGS_UPDATED' || !message.settings) return;
-    if (message.settings.enabled) {
-      activate(message.settings);
-    } else {
-      teardown();
-    }
+  runtimeApi.onMessage.addListener((msg) => {
+    if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) handleSettingsUpdate(msg.settings);
+  });
+}
+
+const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
+if (storageApi?.onChanged?.addListener) {
+  storageApi.onChanged.addListener(() => {
+    getSettings().then(handleSettingsUpdate).catch(() => {});
   });
 }
 
 if (typeof document !== 'undefined' && document.documentElement) {
-  getSettings()
-    .then((settings) => {
-      if (settings.enabled) {
-        activate(settings);
-      }
-    })
-    .catch(() => {});
+  getSettings().then((s) => { if (s?.enabled) activate(s); }).catch(() => {});
 }

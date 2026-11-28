@@ -6,6 +6,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   contrast: 100,
   brightness: 100,
   mediaDim: 90,
+  sepia: 0,
+  companionEnabled: true,
+  companionId: 'auto',
+  companionSize: 68,
+  companionPosition: 'bottom-right',
+  companionVoice: true,
+  disabledSites: [],
 });
 
 /**

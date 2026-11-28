@@ -1,20 +1,22 @@
-# Coder Dark Mode (Dark Reader for Developers) — Design Specification
+# Midnight — Design Specification
 
 **Date:** 2026-11-28  
-**Status:** In Review  
+**Status:** Approved Scope (v1.0 Dark Mode; v1.1 Planned Light Mode)  
 **Target Browsers:** Google Chrome (Manifest V3), Mozilla Firefox (Manifest V3)  
 
 ---
 
 ## 1. Executive Summary & Problem Statement
 
-Developers frequently encounter documentation, wikis, blogs, legacy enterprise dashboards, and technical reference sites that lack native dark mode. Existing dark-mode extensions either:
-1. Apply generic sepia or high-contrast inverted gray tones that clash with modern developer tool aesthetic (Dark Reader).
-2. Require manual site-by-site CSS authorship and maintenance (Stylus).
-3. Invert or destroy syntax-highlighted code blocks (`<pre>`, `<code>`), rendering technical documentation unreadable.
-4. Cause jarring "white flashes" on navigation due to late DOM content script execution or heavy runtime CSS AST fetching.
+Anyone browsing the web — students, readers, designers, and developers — frequently encounters websites, documentation, wikis, and dashboards that only have blinding bright white backgrounds. Existing dark-mode extensions either:
+1. Apply generic gray or sepia filters that look dull or washed out.
+2. Require manual per-site CSS rules.
+3. Break or invert syntax-highlighted code blocks (`<pre>`, `<code>`), rendering technical pages unreadable.
+4. Cause glaring "white flashes" on page load due to late script execution.
 
-**Coder Dark Mode** is a zero-dependency, high-performance web extension for Chrome and Firefox. It transforms any light-mode website into a cohesive dark experience using 7 iconic coder editor palettes (Dracula, Nord, Tokyo Night, Gruvbox Dark, One Dark, Catppuccin Mocha, Solarized Dark), dev-aware code block handling, media protection, live slider adjustments, and instantaneous `document_start` injection to eliminate white flashes.
+**Midnight** is a zero-dependency, lightweight web extension for Chrome and Firefox built for everyone. It turns any light-mode website into a cohesive, eye-friendly dark experience using 7 curated color palettes (Dracula, Nord, Tokyo Night, Gruvbox Dark, One Dark, Catppuccin Mocha, Solarized Dark), live Contrast/Brightness/Media Dim sliders, media protection, code-block preservation, and `document_start` injection to stop white flashes.
+
+> **Roadmap Note:** v1.0 focuses exclusively on delivering a rock-solid Light $\to$ Dark Mode experience. v1.1 will introduce an optional Light Mode (Dark $\to$ Light) with paired light palettes for outdoor/daylight reading and accessibility.
 
 ---
 
@@ -26,12 +28,12 @@ Developers frequently encounter documentation, wikis, blogs, legacy enterprise d
   - Content scripts injected at `document_start` and `document_idle`.
   - Permissions: `storage`, `activeTab`, `scripting`, `<all_urls>` (host permission).
 - **Mozilla Firefox:** Firefox 109+
-  - Manifest V3 with `background.scripts` (MV3 event pages) and `browser_specific_settings.gecko.id`.
-  - Matching permission model with vendor-neutral `chrome.*` / `browser.*` polyfill/adapter.
+  - Manifest V3 with `background.scripts` (MV3 event pages) and `browser_specific_settings.gecko.id: "midnight@ak.project"`.
+  - Matching permission model with vendor-neutral `chrome.*` / `browser.*` adapter.
 
 ### 2.2 Functional Requirements
 1. **Global On/Off Toggle:** Simple, immediate toggle affecting all browser tabs. When disabled, all injected styles and DOM modifications are cleanly removed.
-2. **7 Curated Coder Palettes:**
+2. **7 Curated Palettes:**
    - Dracula
    - Nord
    - Tokyo Night
@@ -42,16 +44,15 @@ Developers frequently encounter documentation, wikis, blogs, legacy enterprise d
 3. **Live Adjustments:**
    - **Contrast:** Slider range 50% to 150% (Default: 100%).
    - **Brightness:** Slider range 50% to 150% (Default: 100%).
-   - **Media Dim:** Slider range 50% to 100% (Default: 90% opacity/brightness filter for bright images/videos).
+   - **Media Dim:** Slider range 50% to 100% (Default: 90% brightness filter for bright images/videos).
    - **Reset:** Restores sliders to default values (100% / 100% / 90%).
-4. **Dev-Aware Code Protection:**
+4. **Code & Syntax Protection:**
    - `<pre>` and `<code>` blocks are styled with the palette's dedicated code background and border.
-   - Syntax-highlighted spans inside code blocks (identified by non-default inline colors or classes) have their relative luminance evaluated to ensure minimum contrast ratio (4.5:1) against the dark theme background without stripping token colors.
+   - Syntax-highlighted spans inside code blocks have their relative luminance evaluated to ensure a minimum contrast ratio against the dark background without stripping token colors.
 5. **Flash-Free Loading (`document_start`):**
    - Base CSS variables and immediate dark background applied to `html` and `body` before DOM tree parsing finishes.
 6. **Zero Dependencies:**
-   - Pure vanilla JavaScript (ES modules for build, standalone scripts for extension runtime).
-   - Pure CSS for popup and injected styling.
+   - Pure vanilla JavaScript and CSS.
    - Built-in Node.js (`node:test`, `node:assert`, `node:fs`, `node:path`) for testing and building.
 
 ---
@@ -233,88 +234,50 @@ interface ExtensionSettings {
 
 ### 4.2 Early Inversion (`src/content/early.js`)
 - Runs at `run_at: "document_start"`.
-- Reads cached settings synchronously from an inline dataset attribute if pre-injected, or reads from storage immediately.
-- Injects a `<style id="cdm-early-style">` containing:
+- Reads stored settings immediately and injects `<style id="midnight-early-style">` containing:
   - Dark root background matching the active theme's `bg` color.
-  - CSS custom properties:
-    ```css
-    :root {
-      --cdm-bg: #282a36;
-      --cdm-surface: #343746;
-      --cdm-surface-alt: #44475a;
-      --cdm-text: #f8f8f2;
-      --cdm-text-muted: #6272a4;
-      --cdm-border: #44475a;
-      --cdm-accent: #bd93f9;
-      --cdm-link: #8be9fd;
-      --cdm-code-bg: #1e1f29;
-      --cdm-selection: #44475a;
-      --cdm-contrast: 100%;
-      --cdm-brightness: 100%;
-      --cdm-media-dim: 0.9;
-    }
-    html, body {
-      background-color: var(--cdm-bg) !important;
-      color: var(--cdm-text) !important;
-    }
-    ```
-- Result: Eliminates the glaring white flash as the page connects and streams HTML.
+  - CSS custom properties: `--midnight-bg`, `--midnight-surface`, `--midnight-surface-alt`, `--midnight-text`, `--midnight-text-muted`, `--midnight-border`, `--midnight-accent`, `--midnight-link`, `--midnight-code-bg`, `--midnight-selection`, `--midnight-contrast`, `--midnight-brightness`, `--midnight-media-dim`.
+  - `html, body { background-color: var(--midnight-bg) !important; color: var(--midnight-text) !important; }`
+- Eliminates the white flash while the page loads.
 
 ### 4.3 Content Engine (`src/content/engine.js`)
-The content engine runs at `document_idle` (and also processes any DOM populated during streaming).
+The content engine runs at `document_idle`.
 
-#### A. Smart Luminance Remapping Algorithm
-1. Compute relative luminance according to WCAG 2.1:
+1. **Relative Luminance (WCAG 2.1):**
    $$L = 0.2126 \times R_{\text{lin}} + 0.7152 \times G_{\text{lin}} + 0.0722 \times B_{\text{lin}}$$
    where $C_{\text{lin}} = C/12.92$ if $C \le 0.04045$, else $((C + 0.055) / 1.055)^{2.4}$.
 2. **Background Classification:**
-   - Elements with transparent background inherit parent classification.
-   - Elements with background luminance $L > 0.40$ (light backgrounds) are classed as `data-cdm-bg="surface"` or `data-cdm-bg="surfaceAlt"` depending on nesting depth.
-   - Elements that are already dark ($L \le 0.25$) are left untouched or normalized slightly to prevent double-inversion.
+   - Transparent backgrounds inherit parent styling.
+   - Light backgrounds ($L > 0.40$) are marked `data-midnight-bg="surface"` or `data-midnight-bg="surfaceAlt"` based on nesting.
+   - Already-dark backgrounds ($L \le 0.25$) are left untouched.
 3. **Text Classification:**
-   - Dark text ($L < 0.40$) on converted surfaces is remapped to `var(--cdm-text)` or `var(--cdm-text-muted)`.
-   - Text already light ($L \ge 0.50$) is preserved.
-4. **Dev-Aware `<pre>` / `<code>` Handling:**
-   - `<pre>`, `<code>`, `.highlight`, and syntax-highlighter containers are assigned `background-color: var(--cdm-code-bg) !important; border-color: var(--cdm-border) !important;`.
-   - Syntax-highlighted children (`<span>` with specific classes or inline colors):
-     - Compute the contrast ratio between child text color and `var(--cdm-code-bg)`:
-       $$\text{Ratio} = \frac{L_1 + 0.05}{L_2 + 0.05}$$
-     - If ratio $< 3.5:1$ (too dark against the new dark background), the text color's luminance is scaled up while maintaining hue and saturation using HSL conversion ($L_{\text{new}} = \max(L, 0.65)$).
-     - Original syntax distinction is preserved without washing out token highlights.
-5. **Media & Canvas Preservation:**
-   - `<img>`, `<video>`, `<canvas>`, `svg`, `[role="img"]`, `iframe` are excluded from color inversion.
-   - Applied CSS filter rule:
-     ```css
-     img, video, [role="img"] {
-       filter: brightness(var(--cdm-media-dim)) contrast(var(--cdm-contrast)) !important;
-     }
-     ```
-   - Avoids negative filter inversion that ruins photo fidelity.
+   - Dark text ($L < 0.40$) on converted surfaces is mapped to `var(--midnight-text)` or `var(--midnight-text-muted)`.
+   - Already-light text ($L \ge 0.50$) is preserved.
+4. **Code Block Protection (`<pre>`, `<code>`):**
+   - Assigned `background-color: var(--midnight-code-bg) !important; border-color: var(--midnight-border) !important;`.
+   - Syntax-highlighted children (`<span>` with inline or class colors): if contrast ratio against `var(--midnight-code-bg)` is $< 3.5:1$, lightness is boosted via HSL while preserving hue and saturation.
+5. **Media Preservation:**
+   - `<img>`, `<video>`, `<canvas>`, `<svg>`, `[role="img"]`, `<iframe>` are excluded from color inversion.
+   - `img, video, [role="img"]` use `filter: brightness(var(--midnight-media-dim)) contrast(var(--midnight-contrast)) !important;`.
 6. **Performance & Mutation Batching:**
-   - DOM traversals are queued and processed in batches using `requestAnimationFrame`.
-   - Dynamic content (SPAs, infinite scrolls) observed via `MutationObserver` debounced at 150ms.
-   - When sliders change, only root CSS custom properties (`--cdm-contrast`, `--cdm-brightness`, `--cdm-media-dim`, `--cdm-bg`, etc.) are updated via `document.documentElement.style.setProperty(...)`. This takes 0ms DOM re-traversal and updates all elements instantly via CSS cascade.
+   - DOM traversal batched via `requestAnimationFrame`.
+   - `MutationObserver` debounced at 150ms for dynamic SPAs.
+   - Slider/theme changes update root CSS custom properties instantly with zero DOM re-traversal.
 7. **Clean Teardown:**
-   - When toggled off, `cdm-early-style`, `cdm-engine-style`, all `data-cdm-*` attributes, and root inline custom properties are removed, restoring 100% original page styles.
+   - When toggled OFF, removes `midnight-early-style`, `midnight-engine-style`, all `data-midnight-*` attributes, and root inline `--midnight-*` properties.
 
 ### 4.4 Popup Interface (`src/popup/`)
-- Compact, developer-centric UI:
-  - Header with extension logo/title, version, and primary On/Off toggle switch.
-  - Theme picker: 7 swatches showing preview of background, accent, and text colors. Selecting a swatch immediately saves and applies the theme.
-  - Sliders section:
-    - **Contrast:** 50% to 150% (step 1%).
-    - **Brightness:** 50% to 150% (step 1%).
-    - **Media Dim:** 50% to 100% (step 1%).
-    - Live numeric percentage badges next to each slider.
-  - Footer with **Reset Defaults** button.
-  - Disabled/Restricted Page notice: When opened on internal pages (`chrome://`, `about:`, `chrome-extension://`), displays a friendly banner: "Coder Dark Mode cannot run on internal browser pages".
+- Compact, accessible UI:
+  - Header with **Midnight** title, version, and primary On/Off toggle switch.
+  - Theme picker: 7 swatches showing preview of background, accent, and text colors.
+  - Sliders: Contrast (50–150%), Brightness (50–150%), Media Dim (50–100%), with live numeric percentage badges.
+  - Footer with **Reset** button.
+  - Restricted page notice on `chrome://`, `about:`, `chrome-extension://`, `moz-extension://`.
 
 ### 4.5 Background Service Worker (`src/background.js`)
 - Initializes default storage values on `runtime.onInstalled`.
-- Manages browser action badge:
-  - Enabled: Badge text `ON` with accent background color.
-  - Disabled: Badge text empty or `OFF`.
-- Broadcasts storage change events to all active tabs.
+- Updates browser action badge: `ON` (accent color) when enabled, `OFF` (muted) when disabled.
+- Broadcasts settings updates to active tabs.
 
 ---
 
@@ -322,7 +285,7 @@ The content engine runs at `document_idle` (and also processes any DOM populated
 
 ```
 dark-reader/
-├── manifest.common.json          # Shared manifest fields
+├── manifest.common.json          # Shared MV3 manifest fields
 ├── package.json                  # Scripts and test runner config (zero dependencies)
 ├── scripts/
 │   └── build.mjs                 # Build script for Chrome and Firefox distributions
@@ -338,7 +301,7 @@ dark-reader/
 │   │   └── styles.css            # Base stylesheet injected by engine
 │   └── popup/
 │       ├── popup.html            # Extension popup layout
-│       ├── popup.css             # Developer styling for popup UI
+│       ├── popup.css             # Styling for popup UI
 │       └── popup.js              # Popup event listeners, live updates, swatch selection
 ├── tests/
 │   ├── color.test.mjs            # Unit tests for color parsing, luminance, contrast ratio
@@ -349,6 +312,7 @@ dark-reader/
 │       ├── specs/
 │       │   └── 2026-11-28-coder-dark-mode-design.md
 │       └── plans/
+│           └── 2026-11-28-midnight-implementation.md
 └── dist/                         # Generated outputs (gitignored)
     ├── chrome/
     └── firefox/
@@ -358,43 +322,21 @@ dark-reader/
 
 ## 6. Build & Packaging Strategy
 
-- A single Node.js script: `node scripts/build.mjs`.
-- Reads `manifest.common.json`:
-  - For Chrome: Outputs `dist/chrome/manifest.json` with `background.service_worker`.
-  - For Firefox: Outputs `dist/firefox/manifest.json` with `background.scripts`, `browser_specific_settings.gecko.id: "coder-dark-mode@ak.project"`.
-- Copies all shared assets (`src/`) into both destination directories.
-- Zero npm package dependencies: relies entirely on Node.js v18+ built-ins (`node:fs`, `node:path`).
+- `node scripts/build.mjs` reads `manifest.common.json`:
+  - `dist/chrome/manifest.json` with `background.service_worker`.
+  - `dist/firefox/manifest.json` with `background.scripts` and `browser_specific_settings.gecko.id: "midnight@ak.project"`.
+- Copies `src/` into both `dist/chrome/` and `dist/firefox/`.
+- Zero npm dependencies; uses Node.js built-ins only.
 
 ---
 
 ## 7. Testing Strategy
 
 1. **Automated Unit Tests (`node --test tests/*.test.mjs`):**
-   - Color parser: converts `#rgb`, `#rrggbb`, `rgb()`, `rgba()` to normalized numerical RGB.
-   - Luminance calculator: matches WCAG 2.1 formulas within $10^{-4}$ tolerance.
-   - Contrast ratio: calculates $(L_1 + 0.05) / (L_2 + 0.05)$ correctly.
-   - Syntax token lum booster: dark colors elevated to $\ge 4.5:1$ against theme code background, bright colors left unchanged.
-   - Theme schema validation: all 7 themes contain required tokens, valid hex codes, and non-empty display names.
+   - Color parser (`#rgb`, `#rrggbb`, `rgb()`, `rgba()`).
+   - Relative luminance and contrast ratio calculations.
+   - Syntax token luminance booster against dark code backgrounds.
+   - Theme registry validation for all 7 palettes.
 2. **Manual Visual Fixture (`tests/fixture.html`):**
-   - Test harness containing:
-     - Pure white card and background (`#ffffff`).
-     - Standard typography (`<h1>` through `<p>`).
-     - Dark-colored buttons and light-colored buttons.
-     - Form controls (`<input>`, `<select>`, `<textarea>`).
-     - Embedded `<pre><code>` with simulated syntax highlighting spans (keywords, strings, comments, functions).
-     - Images, SVGs, and videos with varied brightness.
-   - Loaded into Chrome and Firefox to verify instant anti-flash rendering, live slider adjustments, theme switching, and clean teardown.
-
----
-
-## 8. Success Criteria & Verification Checklist
-
-- [ ] Chrome and Firefox builds generate cleanly without errors (`npm run build`).
-- [ ] All unit tests pass with 100% green status (`npm test`).
-- [ ] Loading unpacked extension in Chrome (`dist/chrome`) and Firefox (`dist/firefox`) succeeds with no manifest warnings.
-- [ ] Toggling extension ON turns `tests/fixture.html` into the selected dark theme.
-- [ ] Code snippets maintain clear syntax colors and do not become illegible black-on-dark.
-- [ ] Adjusting Contrast, Brightness, and Media Dim sliders updates the page in real-time.
-- [ ] Clicking Reset restores sliders to 100% / 100% / 90%.
-- [ ] Reloading the page does not cause a white flash.
-- [ ] Toggling extension OFF cleanly restores 100% of original light-mode styles without residual artifacts.
+   - Light backgrounds, typography, buttons, forms, syntax-highlighted `<pre><code>`, images, SVGs, and videos.
+   - Verified in both Chrome (`dist/chrome`) and Firefox (`dist/firefox`).

@@ -34,5 +34,17 @@
       ],
       "run_at": "document_idle"
     }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/assets/*",
+        "src/assets/waifus/*",
+        "src/assets/audio/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
   ]
 }

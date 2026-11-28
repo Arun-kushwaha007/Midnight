@@ -30,6 +30,7 @@
           <div class="brand-row">
             <h1 class="brand-title">Midnight</h1>
             <span id="site-pill" class="site-pill">Ready</span>
+            <button type="button" id="btn-toggle-site" class="btn-site-toggle" title="Toggle dark mode on this domain">Site: ON</button>
           </div>
           <span id="status-caption" class="status-caption">Snoozing in daylight</span>
         </div>
@@ -94,6 +95,36 @@
         <div id="theme-grid" class="theme-grid" role="group" aria-label="Color themes"></div>
       </section>
 
+      <!-- Anime Companion Controller -->
+      <section id="companion-section" class="panel" aria-labelledby="companion-heading">
+        <div class="section-header">
+          <h2 id="companion-heading" class="section-title">Companion</h2>
+          <div class="companion-header-actions">
+            <button type="button" id="btn-toggle-voice" class="btn-voice-toggle" title="Toggle Japanese audio">🔊 Voice: ON</button>
+            <label class="compact-switch" for="toggle-companion" title="Toggle anime companion">
+              <input type="checkbox" id="toggle-companion" role="switch" checked />
+              <span class="compact-track" aria-hidden="true">
+                <span class="compact-thumb"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+        <div class="companion-row">
+          <select id="select-companion" class="select-companion" aria-label="Select waifu companion"></select>
+          <div class="position-pills" role="group" aria-label="Companion position">
+            <button type="button" class="position-pill is-active" data-pos="bottom-right" title="Place on bottom right">↘ Right</button>
+            <button type="button" class="position-pill" data-pos="bottom-left" title="Place on bottom left">↙ Left</button>
+          </div>
+        </div>
+        <div class="slider-row slider-row-mini">
+          <label for="slider-companion-size" class="slider-label">
+            <span class="slider-icon" aria-hidden="true">📏</span>Size
+          </label>
+          <input type="range" id="slider-companion-size" class="slider-input" min="48" max="96" value="68" />
+          <output id="val-companion-size" class="slider-value" for="slider-companion-size">68px</output>
+        </div>
+      </section>
+
       <!-- Sliders + Quick Moods -->
       <section id="sliders-section" class="panel" aria-labelledby="sliders-heading">
         <div class="section-header">
@@ -152,6 +183,21 @@
               value="90"
             />
             <output id="val-media-dim" class="slider-value" for="slider-media-dim">90%</output>
+          </div>
+
+          <div class="slider-row">
+            <label for="slider-sepia" class="slider-label">
+              <span class="slider-icon" aria-hidden="true">☕</span>Warmth
+            </label>
+            <input
+              type="range"
+              id="slider-sepia"
+              class="slider-input"
+              min="0"
+              max="100"
+              value="0"
+            />
+            <output id="val-sepia" class="slider-value" for="slider-sepia">0%</output>
           </div>
         </div>
       </section>

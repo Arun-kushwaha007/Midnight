@@ -1,4 +1,5 @@
 import { THEMES, THEME_CATEGORIES, getTheme } from '../themes.js';
+import { resolveCompanion, COMPANION_OPTIONS } from '../utils/buddies.js';
 import {
   DEFAULT_SETTINGS,
   getSettings,
@@ -22,10 +23,20 @@ const SHORT_NAMES = {
   onedark: 'One Dark',
   catppuccin: 'Mocha',
   solarized: 'Solarized',
-  neotokyo: 'Neo-Tokyo',
-  eva01: 'Eva-01',
+  demonslayer: 'Demon Slayer',
+  jjk: 'JJK',
+  spyxfamily: 'Spy×Family',
+  chainsawman: 'Chainsaw',
   ghibli: 'Ghibli',
-  moonprism: 'Moon Prism',
+  rezero: 'Re:Zero',
+  zerotwo: 'Zero Two',
+  megumin: 'Megumin',
+  dragonmaid: 'Dragon Maid',
+  bunny: 'Bunny Senpai',
+  miku: 'Miku',
+  eva: 'Eva Rei',
+  sao: 'SAO Asuna',
+  killlakill: 'Kill la Kill',
   sakuramilk: 'Sakura',
   matchanight: 'Matcha',
   berrychoco: 'Berry',
@@ -37,9 +48,9 @@ const SHORT_NAMES = {
 };
 
 const MOOD_PRESETS = {
-  cozy: { contrast: 95, brightness: 92, mediaDim: 80 },
-  balanced: { contrast: 100, brightness: 100, mediaDim: 90 },
-  crisp: { contrast: 112, brightness: 102, mediaDim: 95 },
+  cozy: { contrast: 95, brightness: 92, mediaDim: 80, sepia: 15 },
+  balanced: { contrast: 100, brightness: 100, mediaDim: 90, sepia: 0 },
+  crisp: { contrast: 112, brightness: 102, mediaDim: 95, sepia: 0 },
 };
 
 function isRestrictedUrl(url) {
@@ -65,6 +76,31 @@ async function getActiveTabUrl() {
     return tabs?.[0]?.url ?? '';
   } catch {
     return '';
+  }
+}
+
+async function notifyActiveTab(settings) {
+  const api = globalThis.browser ?? globalThis.chrome;
+  if (!api?.tabs?.query) return;
+  try {
+    const tabs = await api.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs?.[0];
+    if (!tab?.id || isRestrictedUrl(tab.url)) return;
+    try {
+      await api.tabs.sendMessage(tab.id, {
+        type: 'SETTINGS_UPDATED',
+        settings,
+      });
+    } catch {
+      if (api.scripting?.executeScript) {
+        await api.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ['src/content/early.js', 'src/content/engine.js'],
+        });
+      }
+    }
+  } catch {
+    // Ignore messaging errors on restricted or detached tabs.
   }
 }
 
@@ -114,6 +150,7 @@ function applyPopupTheme(theme) {
 document.addEventListener('DOMContentLoaded', async () => {
   const toggleEnabled = document.getElementById('toggle-enabled');
   const sitePill = document.getElementById('site-pill');
+  const btnToggleSite = document.getElementById('btn-toggle-site');
   const statusCaption = document.getElementById('status-caption');
   const restrictedBanner = document.getElementById('restricted-banner');
   const previewViewport = document.getElementById('preview-viewport');
@@ -122,17 +159,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   const previewBadge = document.getElementById('preview-badge');
   const categoryTabs = document.getElementById('category-tabs');
   const themeGrid = document.getElementById('theme-grid');
+
+  const toggleCompanion = document.getElementById('toggle-companion');
+  const btnToggleVoice = document.getElementById('btn-toggle-voice');
+  const selectCompanion = document.getElementById('select-companion');
+  const positionPills = document.querySelectorAll('.position-pill');
+  const sliderCompanionSize = document.getElementById('slider-companion-size');
+  const valCompanionSize = document.getElementById('val-companion-size');
+
   const sliderContrast = document.getElementById('slider-contrast');
   const sliderBrightness = document.getElementById('slider-brightness');
   const sliderMediaDim = document.getElementById('slider-media-dim');
+  const sliderSepia = document.getElementById('slider-sepia');
   const valContrast = document.getElementById('val-contrast');
   const valBrightness = document.getElementById('val-brightness');
   const valMediaDim = document.getElementById('val-media-dim');
+  const valSepia = document.getElementById('val-sepia');
+
   const btnReset = document.getElementById('btn-reset');
   const moodButtons = document.querySelectorAll('.mood-pill');
 
   let current = { ...DEFAULT_SETTINGS };
   let activeCategory = 'coder';
+  const defaultMediaHtml = previewMedia.innerHTML;
+
+  for (const opt of COMPANION_OPTIONS) {
+    const el = document.createElement('option');
+    el.value = opt.id;
+    el.textContent = opt.series === 'Adaptive' ? opt.name : `${opt.name} (${opt.series})`;
+    selectCompanion.appendChild(el);
+  }
 
   for (const cat of THEME_CATEGORIES) {
     const tab = document.createElement('button');
@@ -169,8 +225,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         preset &&
         settings.contrast === preset.contrast &&
         settings.brightness === preset.brightness &&
-        settings.mediaDim === preset.mediaDim;
+        settings.mediaDim === preset.mediaDim &&
+        (settings.sepia ?? 0) === preset.sepia;
       btn.classList.toggle('is-active', Boolean(matches));
+    }
+  };
+
+  const syncPositionPills = (pos) => {
+    for (const btn of positionPills) {
+      btn.classList.toggle('is-active', btn.dataset.pos === pos);
     }
   };
 
@@ -184,8 +247,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? `Cozy ${theme.name} active`
       : 'Snoozing in daylight';
 
+    const buddy = settings.enabled && settings.companionEnabled !== false
+      ? resolveCompanion(settings.companionId, theme.id)
+      : null;
+
+    if (buddy?.asset) {
+      const assetUrl =
+        typeof chrome !== 'undefined' && chrome.runtime?.getURL
+          ? chrome.runtime.getURL(buddy.asset)
+          : `../../${buddy.asset}`;
+      previewMedia.innerHTML = `<img src="${assetUrl}" alt="${buddy.name}" width="36" height="36" style="object-fit:contain;display:block;">`;
+    } else if (buddy?.svg) {
+      previewMedia.innerHTML = buddy.svg.replace('width="56" height="56"', 'width="36" height="36"');
+    } else {
+      previewMedia.innerHTML = defaultMediaHtml;
+    }
+
     if (settings.enabled) {
-      previewViewport.style.filter = `brightness(${settings.brightness}%) contrast(${settings.contrast}%)`;
+      const sep = settings.sepia ?? 0;
+      previewViewport.style.filter = `brightness(${settings.brightness}%) contrast(${settings.contrast}%) sepia(${sep}%)`;
       previewMedia.style.filter = `brightness(${settings.mediaDim / 100})`;
     } else {
       previewViewport.style.filter = 'none';
@@ -201,12 +281,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
+  const activeUrl = await getActiveTabUrl();
+  sitePill.textContent = formatSiteLabel(activeUrl);
+  if (isRestrictedUrl(activeUrl)) {
+    restrictedBanner.hidden = false;
+  }
+
+  let activeHostname = '';
+  try {
+    if (activeUrl && !isRestrictedUrl(activeUrl) && !activeUrl.startsWith('file://')) {
+      activeHostname = new URL(activeUrl).hostname;
+    }
+  } catch {}
+
+  const syncSiteToggle = (disabledSites = []) => {
+    if (!activeHostname) {
+      btnToggleSite.hidden = true;
+      return;
+    }
+    btnToggleSite.hidden = false;
+    const isExcluded = disabledSites.includes(activeHostname);
+    btnToggleSite.textContent = isExcluded ? 'Site: OFF' : 'Site: ON';
+    btnToggleSite.classList.toggle('is-off', isExcluded);
+  };
+
   const syncUI = (settings) => {
     current = { ...DEFAULT_SETTINGS, ...settings };
     activeCategory = getTheme(current.themeId).category;
     toggleEnabled.checked = Boolean(current.enabled);
     syncCategoryTabs(activeCategory);
     renderThemeGrid(activeCategory, current.themeId);
+
+    toggleCompanion.checked = current.companionEnabled !== false;
+    const isVoice = current.companionVoice !== false;
+    if (btnToggleVoice) {
+      btnToggleVoice.textContent = isVoice ? '🔊 Voice: ON' : '🔇 Voice: MUTE';
+      btnToggleVoice.classList.toggle('is-muted', !isVoice);
+    }
+    selectCompanion.value = current.companionId || 'auto';
+    syncPositionPills(current.companionPosition || 'bottom-right');
+    sliderCompanionSize.value = String(current.companionSize || 68);
+    valCompanionSize.textContent = `${current.companionSize || 68}px`;
 
     sliderContrast.value = String(current.contrast);
     valContrast.textContent = `${current.contrast}%`;
@@ -217,22 +332,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     sliderMediaDim.value = String(current.mediaDim);
     valMediaDim.textContent = `${current.mediaDim}%`;
 
+    sliderSepia.value = String(current.sepia || 0);
+    valSepia.textContent = `${current.sepia || 0}%`;
+
     syncMoodPills(current);
+    syncSiteToggle(current.disabledSites);
     syncPreview(current);
   };
 
-  const activeUrl = await getActiveTabUrl();
-  sitePill.textContent = formatSiteLabel(activeUrl);
-  if (isRestrictedUrl(activeUrl)) {
-    restrictedBanner.hidden = false;
-  }
-
   syncUI(await getSettings());
+
+  const persistSettings = (partial) => {
+    void saveSettings(partial);
+    void notifyActiveTab(current);
+  };
 
   toggleEnabled.addEventListener('change', () => {
     current.enabled = toggleEnabled.checked;
     syncPreview(current);
-    void saveSettings({ enabled: current.enabled });
+    persistSettings({ enabled: current.enabled });
+  });
+
+  btnToggleSite.addEventListener('click', () => {
+    if (!activeHostname) return;
+    const sites = new Set(current.disabledSites ?? []);
+    if (sites.has(activeHostname)) {
+      sites.delete(activeHostname);
+    } else {
+      sites.add(activeHostname);
+    }
+    current.disabledSites = [...sites];
+    syncSiteToggle(current.disabledSites);
+    persistSettings({ disabledSites: current.disabledSites });
   });
 
   categoryTabs.addEventListener('click', (event) => {
@@ -253,11 +384,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     current.themeId = themeId;
     syncActiveTheme(themeId);
     syncPreview(current);
-    void saveSettings({ themeId });
+    persistSettings({ themeId });
   });
+
+  toggleCompanion.addEventListener('change', () => {
+    current.companionEnabled = toggleCompanion.checked;
+    syncPreview(current);
+    persistSettings({ companionEnabled: current.companionEnabled });
+  });
+
+  btnToggleVoice?.addEventListener('click', () => {
+    current.companionVoice = current.companionVoice === false;
+    const isVoice = current.companionVoice;
+    btnToggleVoice.textContent = isVoice ? '🔊 Voice: ON' : '🔇 Voice: MUTE';
+    btnToggleVoice.classList.toggle('is-muted', !isVoice);
+    persistSettings({ companionVoice: isVoice });
+  });
+
+  selectCompanion.addEventListener('change', () => {
+    current.companionId = selectCompanion.value;
+    syncPreview(current);
+    persistSettings({ companionId: current.companionId });
+  });
+
+  for (const btn of positionPills) {
+    btn.addEventListener('click', () => {
+      const pos = btn.dataset.pos;
+      if (!pos || pos === current.companionPosition) return;
+      current.companionPosition = pos;
+      syncPositionPills(pos);
+      persistSettings({ companionPosition: pos });
+    });
+  }
 
   let sliderSaveTimer = null;
   const scheduleSliderSave = (partial) => {
+    void notifyActiveTab(current);
     if (sliderSaveTimer !== null) clearTimeout(sliderSaveTimer);
     sliderSaveTimer = setTimeout(() => {
       sliderSaveTimer = null;
@@ -279,6 +441,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   wireSlider(sliderContrast, valContrast, 'contrast');
   wireSlider(sliderBrightness, valBrightness, 'brightness');
   wireSlider(sliderMediaDim, valMediaDim, 'mediaDim');
+  wireSlider(sliderSepia, valSepia, 'sepia');
+
+  sliderCompanionSize.addEventListener('input', () => {
+    const value = Number(sliderCompanionSize.value);
+    current.companionSize = value;
+    valCompanionSize.textContent = `${value}px`;
+    scheduleSliderSave({ companionSize: value });
+  });
 
   for (const btn of moodButtons) {
     btn.addEventListener('click', () => {
@@ -289,7 +459,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         sliderSaveTimer = null;
       }
       syncUI({ ...current, ...preset });
-      void saveSettings(preset);
+      persistSettings(preset);
     });
   }
 
@@ -300,5 +470,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     const defaults = await resetSettings();
     syncUI(defaults);
+    void notifyActiveTab(defaults);
   });
 });

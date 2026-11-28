@@ -13,6 +13,7 @@ const STATIC_COPY_ENTRIES = [
   { from: 'src/popup', to: 'src/popup' },
   { from: 'src/themes.js', to: 'src/themes.js' },
   { from: 'src/utils', to: 'src/utils' },
+  { from: 'src/assets', to: 'src/assets' },
 ];
 
 const BUNDLE_ENTRIES = [

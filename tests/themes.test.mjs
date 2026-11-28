@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   THEMES,
+  THEME_CATEGORIES,
   DEFAULT_THEME_ID,
   getTheme,
   themeToCssVars,
@@ -15,6 +16,18 @@ const EXPECTED_THEME_IDS = [
   'onedark',
   'catppuccin',
   'solarized',
+  'neotokyo',
+  'eva01',
+  'ghibli',
+  'moonprism',
+  'sakuramilk',
+  'matchanight',
+  'berrychoco',
+  'sleepycloud',
+  'matrix',
+  'bladerunner',
+  'arrakis',
+  'gotham',
 ];
 
 const COLOR_TOKEN_KEYS = [
@@ -30,20 +43,23 @@ const COLOR_TOKEN_KEYS = [
   'selection',
 ];
 
-const EXPECTED_KEYS = ['id', 'name', ...COLOR_TOKEN_KEYS];
+const EXPECTED_KEYS = ['id', 'name', 'category', ...COLOR_TOKEN_KEYS];
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 describe('THEMES', () => {
-  it('contains the exact 7 curated theme IDs', () => {
+  it('contains all 19 curated theme IDs across coder, anime, cute, and cinema', () => {
     assert.deepEqual(Object.keys(THEMES), EXPECTED_THEME_IDS);
   });
 
-  it('defines all required keys and valid 6-digit hex color tokens for every theme', () => {
+  it('defines all required keys, valid category, and 6-digit hex color tokens for every theme', () => {
+    const validCategories = new Set(THEME_CATEGORIES.map((c) => c.id));
+
     for (const id of EXPECTED_THEME_IDS) {
       const theme = THEMES[id];
       assert.equal(theme.id, id);
       assert.equal(typeof theme.name, 'string');
       assert.ok(theme.name.length > 0);
+      assert.ok(validCategories.has(theme.category), `${id}.category must be valid`);
       assert.deepEqual(Object.keys(theme), EXPECTED_KEYS);
 
       for (const tokenKey of COLOR_TOKEN_KEYS) {
@@ -57,6 +73,15 @@ describe('THEMES', () => {
   });
 });
 
+describe('THEME_CATEGORIES', () => {
+  it('exposes coder, anime, cute, and cinema categories', () => {
+    assert.deepEqual(
+      THEME_CATEGORIES.map((c) => c.id),
+      ['coder', 'anime', 'cute', 'cinema'],
+    );
+  });
+});
+
 describe('DEFAULT_THEME_ID', () => {
   it('defaults to dracula', () => {
     assert.equal(DEFAULT_THEME_ID, 'dracula');
@@ -66,6 +91,7 @@ describe('DEFAULT_THEME_ID', () => {
 describe('getTheme', () => {
   it('returns the requested theme when valid', () => {
     assert.deepEqual(getTheme('nord'), THEMES.nord);
+    assert.deepEqual(getTheme('sakuramilk'), THEMES.sakuramilk);
   });
 
   it('falls back to dracula when themeId does not exist', () => {

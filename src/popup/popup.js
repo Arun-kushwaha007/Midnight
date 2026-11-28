@@ -1,4 +1,4 @@
-import { THEMES, getTheme } from '../themes.js';
+import { THEMES, THEME_CATEGORIES, getTheme } from '../themes.js';
 import {
   DEFAULT_SETTINGS,
   getSettings,
@@ -22,6 +22,18 @@ const SHORT_NAMES = {
   onedark: 'One Dark',
   catppuccin: 'Mocha',
   solarized: 'Solarized',
+  neotokyo: 'Neo-Tokyo',
+  eva01: 'Eva-01',
+  ghibli: 'Ghibli',
+  moonprism: 'Moon Prism',
+  sakuramilk: 'Sakura',
+  matchanight: 'Matcha',
+  berrychoco: 'Berry',
+  sleepycloud: 'Cloud',
+  matrix: 'Matrix',
+  bladerunner: 'Blade',
+  arrakis: 'Arrakis',
+  gotham: 'Gotham',
 };
 
 const MOOD_PRESETS = {
@@ -108,6 +120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const previewMedia = document.getElementById('preview-media');
   const previewThemeName = document.getElementById('preview-theme-name');
   const previewBadge = document.getElementById('preview-badge');
+  const categoryTabs = document.getElementById('category-tabs');
   const themeGrid = document.getElementById('theme-grid');
   const sliderContrast = document.getElementById('slider-contrast');
   const sliderBrightness = document.getElementById('slider-brightness');
@@ -118,11 +131,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnReset = document.getElementById('btn-reset');
   const moodButtons = document.querySelectorAll('.mood-pill');
 
-  for (const theme of Object.values(THEMES)) {
-    themeGrid.appendChild(createThemeButton(theme));
+  let current = { ...DEFAULT_SETTINGS };
+  let activeCategory = 'coder';
+
+  for (const cat of THEME_CATEGORIES) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'category-tab';
+    tab.role = 'tab';
+    tab.dataset.category = cat.id;
+    tab.textContent = cat.label;
+    tab.setAttribute('aria-selected', 'false');
+    categoryTabs.appendChild(tab);
   }
 
-  let current = { ...DEFAULT_SETTINGS };
+  const syncCategoryTabs = (categoryId) => {
+    for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
+      const isSelected = tab.dataset.category === categoryId;
+      tab.classList.toggle('is-active', isSelected);
+      tab.setAttribute('aria-selected', String(isSelected));
+    }
+  };
+
+  const renderThemeGrid = (categoryId, selectedThemeId) => {
+    themeGrid.replaceChildren();
+    for (const theme of Object.values(THEMES)) {
+      if (theme.category !== categoryId) continue;
+      themeGrid.appendChild(createThemeButton(theme));
+    }
+    syncActiveTheme(selectedThemeId);
+  };
 
   const syncMoodPills = (settings) => {
     for (const btn of moodButtons) {
@@ -165,8 +203,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const syncUI = (settings) => {
     current = { ...DEFAULT_SETTINGS, ...settings };
+    activeCategory = getTheme(current.themeId).category;
     toggleEnabled.checked = Boolean(current.enabled);
-    syncActiveTheme(current.themeId);
+    syncCategoryTabs(activeCategory);
+    renderThemeGrid(activeCategory, current.themeId);
 
     sliderContrast.value = String(current.contrast);
     valContrast.textContent = `${current.contrast}%`;
@@ -193,6 +233,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     current.enabled = toggleEnabled.checked;
     syncPreview(current);
     void saveSettings({ enabled: current.enabled });
+  });
+
+  categoryTabs.addEventListener('click', (event) => {
+    const tab = event.target.closest('.category-tab');
+    const category = tab?.dataset.category;
+    if (!category || category === activeCategory) return;
+
+    activeCategory = category;
+    syncCategoryTabs(activeCategory);
+    renderThemeGrid(activeCategory, current.themeId);
   });
 
   themeGrid.addEventListener('click', (event) => {

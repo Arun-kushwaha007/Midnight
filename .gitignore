@@ -1,5 +1,25 @@
+# Build & Dependencies
 dist/
 node_modules/
+
+# OS & Logs
 .DS_Store
 Thumbs.db
 *.log
+
+# AI, Agent Governance & Planning Docs (keep local only)
+.agents/
+.claude/
+.cursor/
+.gemini/
+AGENTS.md
+CLAUDE.md
+docs/
+eslint-rules/
+
+# Personal / Local Editor & Env Files
+.vscode/
+.idea/
+.env
+.env.*
+*.local

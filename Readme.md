@@ -1,1 +1,64 @@
-testing
+# 🌙 Midnight
+
+**Turn any blinding light-mode website into a calm, aesthetic dark-mode experience.**
+
+Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension for **Chrome**, **Edge**, **Brave**, **Arc**, and **Firefox**. Built with pure Vanilla JavaScript and CSS (`~1.8 MB` total bundle), it injects root theme variables at `document_start` to prevent white flashes while preserving images, videos, SVGs, and code block legibility.
+
+---
+
+## ✨ Features
+
+- **29 Curated Palettes across 4 Categories**:
+  - **Coder (7)**: *Dracula*, *Nord*, *Tokyo Night*, *Gruvbox Dark*, *One Dark*, *Catppuccin Mocha*, *Solarized Dark*
+  - **Anime (14)**: *Demon Slayer*, *Jujutsu Kaisen*, *Spy × Family*, *Chainsaw Man*, *Studio Ghibli*, *Re:Zero Rem*, *Zero Two*, *Megumin*, *Dragon Maid Kanna*, *Bunny Senpai Mai*, *Hatsune Miku*, *Evangelion Rei*, *SAO Asuna*, *Kill la Kill Ryuko*
+  - **Cute (4)**: *Sakura Milk*, *Matcha Night*, *Berry Choco*, *Sleepy Cloud*
+  - **Cinema (4)**: *The Matrix*, *Blade Runner*, *Arrakis*, *Gotham Noir*
+- **Flash-Free & Code-Aware Engine**: Injects CSS custom properties at `document_start`, keeps `<pre>` / `<code>` readable via contrast boosting, and avoids distorting media.
+- **Tactile Fine-Tuning Sliders**: Live *Contrast*, *Brightness*, and *Media Dim* adjustments with instant preview inside the popup.
+- **Interactive On-Screen Companions**: Draggable transparent anime sticker companions with viewport-clamped Japanese/English speech bubbles, size/corner controls, and short pure-dialogue voice toggle.
+- **Per-Site Toggle & Clean Teardown**: Disable Midnight on specific domains in one click. Turning Midnight OFF removes every injected `<style>`, attribute, and inline variable cleanly.
+- **100% Offline & Private**: Zero npm runtime dependencies, zero telemetry, zero external network requests. See [PRIVACY.md](PRIVACY.md).
+
+---
+
+## 🚀 Installation (Developer / Sideload)
+
+1. Clone this repo or download the latest `.zip` from [GitHub Releases](https://github.com/Arun-kushwaha007/Midnight/releases):
+   ```bash
+   git clone https://github.com/Arun-kushwaha007/Midnight.git
+   cd Midnight
+   npm run build
+   ```
+2. **Chrome / Edge / Brave / Arc**:
+   - Open `chrome://extensions` (or `edge://extensions`)
+   - Enable **Developer mode**
+   - Click **Load unpacked** and select `dist/chrome/`
+3. **Firefox**:
+   - Open `about:debugging#/runtime/this-firefox`
+   - Click **Load Temporary Add-on…** and select `dist/firefox/manifest.json`
+
+---
+
+## 🛠️ Development, Testing & Store Packaging
+
+Requires **Node.js v18+** (uses zero external npm packages — only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:zlib`):
+
+```bash
+# Run all unit & manifest tests
+npm test
+
+# Build unpacked Chrome & Firefox bundles into dist/
+npm run build
+
+# Build and create store-ready archives:
+#   dist/midnight-chrome.zip
+#   dist/midnight-firefox.zip
+npm run package
+```
+
+---
+
+## ⚖️ License & Attribution
+
+- Extension source code is licensed under the [MIT License](LICENSE).
+- Anime character stickers and short voice clips are included for non-commercial personal/fan customization. All character copyrights belong to their respective creators and studios.

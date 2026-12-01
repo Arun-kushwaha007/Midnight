@@ -3,6 +3,13 @@
   "name": "Midnight",
   "version": "1.0.0",
   "description": "Turn any light-mode website into a comfortable, aesthetic dark-mode experience with curated palettes.",
+  "homepage_url": "https://github.com/Arun-kushwaha007/Midnight",
+  "icons": {
+    "16": "src/assets/icons/icon-16.png",
+    "32": "src/assets/icons/icon-32.png",
+    "48": "src/assets/icons/icon-48.png",
+    "128": "src/assets/icons/icon-128.png"
+  },
   "permissions": [
     "storage",
     "activeTab",
@@ -13,7 +20,13 @@
   ],
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "Midnight"
+    "default_title": "Midnight",
+    "default_icon": {
+      "16": "src/assets/icons/icon-16.png",
+      "32": "src/assets/icons/icon-32.png",
+      "48": "src/assets/icons/icon-48.png",
+      "128": "src/assets/icons/icon-128.png"
+    }
   },
   "content_scripts": [
     {

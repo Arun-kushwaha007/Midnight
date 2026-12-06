@@ -58,7 +58,8 @@ npm run package
 
 ---
 
-## ⚖️ License & Attribution
+## ⚖️ License & Community
 
 - Extension source code is licensed under the [MIT License](LICENSE).
+- New to browser extensions or open source? Read [LEARNING.md](LEARNING.md) to see how Midnight works under the hood, and check [CONTRIBUTING.md](CONTRIBUTING.md) to submit your first PR!
 - Anime character stickers and short voice clips are included for non-commercial personal/fan customization. All character copyrights belong to their respective creators and studios.

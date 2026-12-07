@@ -6,6 +6,16 @@ Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension f
 
 ---
 
+## 📸 Screenshots
+
+![Midnight Popup & Spy x Family Theme](.github/screenshots/screenshot-1-popup.png)
+
+| Nord Theme (Before / After) | Anime Companion (Before / After) |
+| :---: | :---: |
+| ![Nord Before After](.github/screenshots/screenshot-2-nord-split.png) | ![Miku Before After](.github/screenshots/screenshot-3-miku-split.png) |
+
+---
+
 ## ✨ Features
 
 - **29 Curated Palettes across 4 Categories**:

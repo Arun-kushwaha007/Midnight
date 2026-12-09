@@ -1,5 +1,8 @@
 # 🌙 Midnight
 
+[![Install on Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install%20Midnight-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/midnight/booodjooppajdlcgapceolifibbmdalk)
+[![License: MIT](https://img.shields.io/badge/License-MIT-purple?style=for-the-badge)](LICENSE)
+
 **Turn any blinding light-mode website into a calm, aesthetic dark-mode experience.**
 
 Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension for **Chrome**, **Edge**, **Brave**, **Arc**, and **Firefox**. Built with pure Vanilla JavaScript and CSS (`~1.8 MB` total bundle), it injects root theme variables at `document_start` to prevent white flashes while preserving images, videos, SVGs, and code block legibility.
@@ -31,7 +34,12 @@ Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension f
 
 ---
 
-## 🚀 Installation (Developer / Sideload)
+## 🚀 Installation
+
+### One-Click Store Install
+- **Chrome / Edge / Brave / Arc / Opera**: [Install from Chrome Web Store](https://chromewebstore.google.com/detail/midnight/booodjooppajdlcgapceolifibbmdalk)
+
+### Developer / Sideload Install
 
 1. Clone this repo or download the latest `.zip` from [GitHub Releases](https://github.com/Arun-kushwaha007/Midnight/releases):
    ```bash

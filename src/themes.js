@@ -1,3 +1,5 @@
+import { COMMUNITY_THEMES } from './utils/themes-community.js';
+
 export const DEFAULT_THEME_ID = 'dracula';
 
 export const THEME_CATEGORIES = [
@@ -443,6 +445,7 @@ export const THEMES = {
     codeBg: '#0f1014',
     selection: '#343947',
   },
+  ...COMMUNITY_THEMES,
 };
 
 /**

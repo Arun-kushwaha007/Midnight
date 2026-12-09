@@ -38,6 +38,8 @@ const EXPECTED_THEME_IDS = [
   'bladerunner',
   'arrakis',
   'gotham',
+  'rosepine',
+  'omni',
 ];
 
 const COLOR_TOKEN_KEYS = [
@@ -57,7 +59,7 @@ const EXPECTED_KEYS = ['id', 'name', 'category', ...COLOR_TOKEN_KEYS];
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 describe('THEMES', () => {
-  it('contains all 29 curated theme IDs across coder, anime, cute, and cinema', () => {
+  it('contains all 31 curated theme IDs across coder, anime, cute, and cinema', () => {
     assert.deepEqual(Object.keys(THEMES), EXPECTED_THEME_IDS);
   });
 

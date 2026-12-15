@@ -32,4 +32,19 @@ export const COMMUNITY_THEMES = {
     codeBg: '#13111b',
     selection: '#41414d',
   },
+  everforest: {
+    id: 'everforest',
+    name: 'Everforest',
+    category: 'coder',
+    bg: '#2d353b',
+    surface: '#343f44',
+    surfaceAlt: '#3d484d',
+    text: '#d3c6aa',
+    textMuted: '#859289',
+    border: '#475258',
+    accent: '#a7c080',
+    link: '#7fbbb3',
+    codeBg: '#272e33',
+    selection: '#457258',
+  }
 };

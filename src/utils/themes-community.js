@@ -40,11 +40,11 @@ export const COMMUNITY_THEMES = {
     surface: '#343f44',
     surfaceAlt: '#3d484d',
     text: '#d3c6aa',
-    textMuted: '#859289',
+    textMuted: '#9da9a0',
     border: '#475258',
     accent: '#a7c080',
     link: '#7fbbb3',
     codeBg: '#272e33',
-    selection: '#457258',
-  }
+    selection: '#425047',
+  },
 };

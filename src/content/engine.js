@@ -379,7 +379,7 @@ function activate(settings) {
   }
 
   const isForced = isSiteInList(settings?.forcedSites);
-  if (!isForced && !isActive) {
+  if (!isForced) {
     if (pageAlreadyDark === null) {
       pageAlreadyDark = detectAlreadyDark();
     }

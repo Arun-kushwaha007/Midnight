@@ -197,6 +197,26 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     assert.equal(detectAlreadyDark(), false);
   });
 
+  it('removes data-midnight-media when a site later applies a filter on already-dimmed media', () => {
+    const img = createMockElement('img', {
+      computed: { filter: 'none' },
+    });
+    let siteFilter = 'none';
+    globalThis.getComputedStyle = (el) => ({
+      filter: el.hasAttribute('data-midnight-media') && siteFilter === 'none'
+        ? 'brightness(0.9)'
+        : siteFilter,
+    });
+
+    classifyElement(img, theme, { mediaDim: 90 });
+    assert.equal(img.getAttribute('data-midnight-media'), 'dim');
+
+    // Site later applies spoiler blur while Midnight brightness rule was active
+    siteFilter = 'blur(12px)';
+    classifyElement(img, theme, { mediaDim: 90 });
+    assert.equal(img.getAttribute('data-midnight-media'), null);
+  });
+
   it('cleans up ShadowRoot styles and attributes via cleanupRoot', () => {
     const shadowStyle = createMockElement('style', { id: 'midnight-engine-style' });
     const shadowCard = createMockElement('div', { attrs: { 'data-midnight-bg': 'surface' } });
@@ -208,5 +228,62 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     cleanupRoot(shadowRoot);
     assert.equal(shadowStyle._removed, true);
     assert.equal(shadowCard.hasAttribute('data-midnight-bg'), false);
+  });
+
+  it('tears down engine when host is removed from forcedSites on an already-dark page', async () => {
+    let messageHandler = null;
+    const removedIds = [];
+    const byId = new Map();
+    const html = createMockElement('html', {
+      computed: { backgroundColor: 'rgb(13, 17, 23)', colorScheme: 'dark', backgroundImage: 'none', color: 'rgb(240, 246, 252)' },
+    });
+    html.querySelectorAll = () => [];
+    const body = createMockElement('body', {
+      computed: { backgroundColor: 'rgba(0, 0, 0, 0)', colorScheme: 'dark', backgroundImage: 'none', color: 'rgb(240, 246, 252)' },
+    });
+    const head = { appendChild: (node) => { if (node.id) byId.set(node.id, node); } };
+
+    globalThis.window = globalThis;
+    globalThis.top = globalThis;
+    globalThis.location = { hostname: 'github.com' };
+    globalThis.document = {
+      documentElement: html,
+      body,
+      head,
+      defaultView: { getComputedStyle: (el) => el._computed },
+      getElementById: (id) => byId.get(id) ?? null,
+      createElement: (tag) => {
+        const node = createMockElement(tag);
+        node.remove = () => {
+          removedIds.push(node.id);
+          byId.delete(node.id);
+        };
+        return node;
+      },
+      querySelectorAll: () => [],
+    };
+    globalThis.chrome = {
+      runtime: {
+        onMessage: { addListener: (fn) => { messageHandler = fn; } },
+      },
+      storage: {
+        local: { get: async (d) => ({ ...d, enabled: false }) },
+      },
+    };
+
+    await import(`../src/content/engine.js?t=${Date.now()}`);
+    assert.ok(typeof messageHandler === 'function');
+
+    // Force Midnight ON on a natively dark site
+    messageHandler({ type: 'SETTINGS_UPDATED', settings: { enabled: true, themeId: 'dracula', forcedSites: ['github.com'], companionEnabled: false } });
+    assert.ok(byId.get('midnight-engine-style'));
+
+    // Remove host from forcedSites (Auto-Skip): engine must tear down
+    messageHandler({ type: 'SETTINGS_UPDATED', settings: { enabled: true, themeId: 'dracula', forcedSites: [], companionEnabled: false } });
+    assert.equal(byId.get('midnight-engine-style'), undefined);
+    assert.ok(removedIds.includes('midnight-engine-style'));
+
+    delete globalThis.chrome;
+    delete globalThis.location;
   });
 });

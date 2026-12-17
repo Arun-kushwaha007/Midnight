@@ -276,20 +276,22 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   if (!el || el.nodeType !== 1 || el.id === FILTER_OVERLAY_ID || el.id === BUDDY_ID) return;
 
   const win = el.ownerDocument?.defaultView ?? globalThis;
-  const style = win.getComputedStyle(el);
-  if (!style) return;
 
   if (el.tagName === 'IMG' || el.tagName === 'VIDEO' || el.getAttribute('role') === 'img') {
-    const hasFilter = style.filter && style.filter !== 'none';
-    if (!hasFilter && (settings?.mediaDim ?? 90) < 100) {
+    const hadMidnightMedia = el.hasAttribute('data-midnight-media');
+    if (hadMidnightMedia) el.removeAttribute('data-midnight-media');
+    const mediaStyle = win.getComputedStyle(el);
+    const hasSiteFilter = Boolean(mediaStyle?.filter && mediaStyle.filter !== 'none');
+    if (!hasSiteFilter && (settings?.mediaDim ?? 90) < 100) {
       el.setAttribute('data-midnight-media', 'dim');
-    } else if (hasFilter && el.hasAttribute('data-midnight-media') && !style.filter.startsWith('brightness(')) {
-      el.removeAttribute('data-midnight-media');
     }
     if (SKIP_TAGS.has(el.tagName)) return;
   } else if (SKIP_TAGS.has(el.tagName)) {
     return;
   }
+
+  const style = win.getComputedStyle(el);
+  if (!style) return;
 
   if (el.closest?.('pre, code')) {
     if (style.color) {

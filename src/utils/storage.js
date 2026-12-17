@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   companionPosition: 'bottom-right',
   companionVoice: true,
   disabledSites: [],
+  forcedSites: [],
 });
 
 export const FINE_TUNE_DEFAULTS = Object.freeze({

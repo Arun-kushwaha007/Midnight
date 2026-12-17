@@ -7,6 +7,8 @@ import {
   rgbToHsl,
   hslToRgb,
   boostContrastForDarkBg,
+  isSaturatedColor,
+  hasLightGradient,
 } from '../src/utils/color.js';
 
 describe('parseColor', () => {
@@ -29,6 +31,31 @@ describe('parseColor', () => {
       b: 255,
       a: 0.5,
     });
+  });
+
+  it('parses #rgba and #rrggbbaa hex colors', () => {
+    assert.deepEqual(parseColor('#282a36ff'), { r: 40, g: 42, b: 54, a: 1 });
+    assert.equal(parseColor('#0000'), null);
+    assert.equal(parseColor('#ffffff00'), null);
+  });
+
+  it('parses space-separated rgb() and hsl() colors', () => {
+    assert.deepEqual(parseColor('rgb(40 42 54)'), { r: 40, g: 42, b: 54, a: 1 });
+    assert.deepEqual(parseColor('rgb(255 255 255 / 0.5)'), { r: 255, g: 255, b: 255, a: 0.5 });
+    assert.deepEqual(parseColor('rgb(255 0 0 / 50%)'), { r: 255, g: 0, b: 0, a: 0.5 });
+    assert.deepEqual(parseColor('hsl(120, 100%, 50%)'), { r: 0, g: 255, b: 0, a: 1 });
+    assert.deepEqual(parseColor('hsl(240deg 100% 50% / 0.25)'), { r: 0, g: 0, b: 255, a: 0.25 });
+  });
+
+  it('parses oklch() and oklab() CSS Color 4 strings', () => {
+    assert.deepEqual(parseColor('oklch(1 0 0)'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('oklch(0 0 0)'), { r: 0, g: 0, b: 0, a: 1 });
+    const red = parseColor('oklch(0.627955 0.257683 29.233885)');
+    assert.ok(red !== null && red.r >= 250 && red.g <= 5 && red.b <= 5 && red.a === 1);
+    const translucent = parseColor('oklch(0.7 0.15 200 / 40%)');
+    assert.ok(translucent !== null && Math.abs(translucent.a - 0.4) < 0.001);
+    assert.deepEqual(parseColor('oklab(100% 0 0)'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.equal(parseColor('oklch(0.5 0.1 120 / 0)'), null);
   });
 
   it('returns null for transparent, zero-alpha rgba, and invalid strings', () => {
@@ -80,5 +107,21 @@ describe('boostContrastForDarkBg', () => {
   it('returns null when contrast already meets or exceeds target ratio', () => {
     const result = boostContrastForDarkBg('#f8f8f2', '#1e1f29', 3.5);
     assert.equal(result, null);
+  });
+});
+
+describe('isSaturatedColor and hasLightGradient', () => {
+  it('distinguishes colored status text from dark slate grays', () => {
+    assert.equal(isSaturatedColor(parseColor('#dc2626')), true);
+    assert.equal(isSaturatedColor(parseColor('#16a34a')), true);
+    assert.equal(isSaturatedColor(parseColor('#0f172a')), false);
+    assert.equal(isSaturatedColor(parseColor('#64748b')), false);
+  });
+
+  it('detects light CSS gradients while ignoring url() images and dark gradients', () => {
+    assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #f1f5f9)'), true);
+    assert.equal(hasLightGradient('linear-gradient(to bottom, rgb(255 255 255), oklch(0.95 0 0))'), true);
+    assert.equal(hasLightGradient('linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.7)), url(hero.jpg)'), false);
+    assert.equal(hasLightGradient('linear-gradient(135deg, #1e1b4b, #312e81)'), false);
   });
 });

@@ -2,20 +2,13 @@
   color-scheme: dark !important;
 }
 
-/* Page adjustments: an overlay, present only for non-default values, so the companion above it is not tinted. */
-html[data-midnight-filter]::after {
-  content: '' !important;
-  display: block !important;
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 2147483646 !important;
-  pointer-events: none !important;
-  backdrop-filter: brightness(var(--midnight-brightness, 100%)) contrast(var(--midnight-contrast, 100%)) sepia(var(--midnight-sepia, 0%)) !important;
-}
-
-::placeholder {
-  color: var(--midnight-text-muted) !important;
-  opacity: 1 !important;
+#midnight-filter-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483646;
+  background: transparent;
+  backdrop-filter: brightness(var(--midnight-brightness, 100%)) contrast(var(--midnight-contrast, 100%)) sepia(var(--midnight-sepia, 0%));
 }
 
 html,
@@ -30,6 +23,12 @@ select {
   background-color: var(--midnight-surface) !important;
   color: var(--midnight-text) !important;
   border-color: var(--midnight-border) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--midnight-text-muted) !important;
+  opacity: 1 !important;
 }
 
 ::selection {
@@ -47,25 +46,20 @@ select {
   border-color: var(--midnight-border) !important;
 }
 
-[data-midnight-text="primary"] {
-  color: var(--midnight-text) !important;
-}
-
-[data-midnight-text="muted"] {
-  color: var(--midnight-text-muted) !important;
-}
-
-/* Keep hover feedback on controls whose background Midnight overrides. */
-:is(a, button, summary, [role="button"])[data-midnight-bg]:hover {
-  box-shadow: inset 0 0 0 100vmax rgba(255, 255, 255, 0.06) !important;
-}
-
-[data-midnight-gradient] {
+[data-midnight-gradient="1"] {
   background-image: none !important;
 }
 
-a[data-midnight-text],
-a {
+/* Keep hover feedback on controls whose background Midnight overrides. */
+:is(a, button, summary, [role="button"], [role="menuitem"], [role="option"], [role="tab"])[data-midnight-bg]:hover {
+  box-shadow: inset 0 0 0 100vmax rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-midnight-gradient="1"] {
+  background-image: none !important;
+}
+
+a[data-midnight-text] {
   color: var(--midnight-link) !important;
 }
 
@@ -78,7 +72,7 @@ code,
 }
 
 /* Zero specificity and no !important: a site's own filter (spoiler blur, NSFW mask) wins. */
-:where(img, video, [role="img"]) {
+:where([data-midnight-media="dim"]) {
   filter: brightness(var(--midnight-media-dim, 0.9));
 }
 

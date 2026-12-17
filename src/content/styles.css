@@ -1,5 +1,14 @@
-html {
-  filter: brightness(var(--midnight-brightness, 100%)) contrast(var(--midnight-contrast, 100%)) sepia(var(--midnight-sepia, 0%)) !important;
+:root {
+  color-scheme: dark !important;
+}
+
+#midnight-filter-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483646;
+  background: transparent;
+  backdrop-filter: brightness(var(--midnight-brightness, 100%)) contrast(var(--midnight-contrast, 100%)) sepia(var(--midnight-sepia, 0%));
 }
 
 html,
@@ -14,6 +23,12 @@ select {
   background-color: var(--midnight-surface) !important;
   color: var(--midnight-text) !important;
   border-color: var(--midnight-border) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--midnight-text-muted) !important;
+  opacity: 1 !important;
 }
 
 ::selection {
@@ -31,6 +46,20 @@ select {
   border-color: var(--midnight-border) !important;
 }
 
+[data-midnight-gradient="1"] {
+  background-image: none !important;
+}
+
+a[data-midnight-bg="surface"]:hover,
+button[data-midnight-bg="surface"]:hover,
+[role="button"][data-midnight-bg="surface"]:hover,
+[role="menuitem"][data-midnight-bg="surface"]:hover,
+[role="option"][data-midnight-bg="surface"]:hover,
+[role="tab"][data-midnight-bg="surface"]:hover,
+summary[data-midnight-bg="surface"]:hover {
+  background-color: var(--midnight-surface-alt) !important;
+}
+
 [data-midnight-text="primary"] {
   color: var(--midnight-text) !important;
 }
@@ -39,8 +68,7 @@ select {
   color: var(--midnight-text-muted) !important;
 }
 
-a[data-midnight-text],
-a {
+a[data-midnight-text] {
   color: var(--midnight-link) !important;
 }
 
@@ -52,9 +80,7 @@ code,
   border-color: var(--midnight-border) !important;
 }
 
-img,
-video,
-[role="img"] {
+[data-midnight-media="dim"] {
   filter: brightness(var(--midnight-media-dim, 0.9)) !important;
 }
 

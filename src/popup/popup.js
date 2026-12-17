@@ -16,35 +16,15 @@ const RESTRICTED_PREFIXES = [
 ];
 
 const SHORT_NAMES = {
-  dracula: 'Dracula',
-  nord: 'Nord',
-  tokyonight: 'Tokyo',
-  gruvbox: 'Gruvbox',
-  onedark: 'One Dark',
-  catppuccin: 'Mocha',
-  solarized: 'Solarized',
-  demonslayer: 'Demon Slayer',
-  jjk: 'JJK',
-  spyxfamily: 'Spy×Family',
-  chainsawman: 'Chainsaw',
-  ghibli: 'Ghibli',
-  rezero: 'Re:Zero',
-  zerotwo: 'Zero Two',
-  megumin: 'Megumin',
-  dragonmaid: 'Dragon Maid',
-  bunny: 'Bunny Senpai',
-  miku: 'Miku',
-  eva: 'Eva Rei',
-  sao: 'SAO Asuna',
-  killlakill: 'Kill la Kill',
-  sakuramilk: 'Sakura',
-  matchanight: 'Matcha',
-  berrychoco: 'Berry',
-  sleepycloud: 'Cloud',
-  matrix: 'Matrix',
-  bladerunner: 'Blade',
-  arrakis: 'Arrakis',
-  gotham: 'Gotham',
+  dracula: 'Dracula', nord: 'Nord', tokyonight: 'Tokyo', gruvbox: 'Gruvbox',
+  onedark: 'One Dark', catppuccin: 'Mocha', solarized: 'Solarized',
+  demonslayer: 'Demon Slayer', jjk: 'JJK', spyxfamily: 'Spy×Family',
+  chainsawman: 'Chainsaw', ghibli: 'Ghibli', rezero: 'Re:Zero',
+  zerotwo: 'Zero Two', megumin: 'Megumin', dragonmaid: 'Dragon Maid',
+  bunny: 'Bunny Senpai', miku: 'Miku', eva: 'Eva Rei', sao: 'SAO Asuna',
+  killlakill: 'Kill la Kill', sakuramilk: 'Sakura', matchanight: 'Matcha',
+  berrychoco: 'Berry', sleepycloud: 'Cloud', matrix: 'Matrix',
+  bladerunner: 'Blade', arrakis: 'Arrakis', gotham: 'Gotham',
 };
 
 const MOOD_PRESETS = {
@@ -68,39 +48,40 @@ function formatSiteLabel(url) {
   }
 }
 
-async function getActiveTabUrl() {
+async function getActiveTab() {
   const api = globalThis.browser ?? globalThis.chrome;
-  if (!api?.tabs?.query) return '';
+  if (!api?.tabs?.query) return null;
   try {
     const tabs = await api.tabs.query({ active: true, currentWindow: true });
-    return tabs?.[0]?.url ?? '';
+    return tabs?.[0] ?? null;
   } catch {
-    return '';
+    return null;
+  }
+}
+
+async function getPageStatus(tabId) {
+  const api = globalThis.browser ?? globalThis.chrome;
+  if (!tabId || !api?.tabs?.sendMessage) return null;
+  try {
+    return await api.tabs.sendMessage(tabId, { type: 'GET_PAGE_STATUS' });
+  } catch {
+    return null;
   }
 }
 
 async function notifyActiveTab(settings) {
   const api = globalThis.browser ?? globalThis.chrome;
-  if (!api?.tabs?.query) return;
+  const tab = await getActiveTab();
+  if (!tab?.id || isRestrictedUrl(tab.url)) return;
   try {
-    const tabs = await api.tabs.query({ active: true, currentWindow: true });
-    const tab = tabs?.[0];
-    if (!tab?.id || isRestrictedUrl(tab.url)) return;
-    try {
-      await api.tabs.sendMessage(tab.id, {
-        type: 'SETTINGS_UPDATED',
-        settings,
-      });
-    } catch {
-      if (api.scripting?.executeScript) {
-        await api.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ['src/content/early.js', 'src/content/engine.js'],
-        });
-      }
-    }
+    await api.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings });
   } catch {
-    // Ignore messaging errors on restricted or detached tabs.
+    if (api.scripting?.executeScript) {
+      await api.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        files: ['src/content/early.js', 'src/content/engine.js'],
+      }).catch(() => {});
+    }
   }
 }
 
@@ -153,6 +134,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnToggleSite = document.getElementById('btn-toggle-site');
   const statusCaption = document.getElementById('status-caption');
   const restrictedBanner = document.getElementById('restricted-banner');
+  const alreadyDarkBanner = document.getElementById('already-dark-banner');
+  const alreadyDarkText = document.getElementById('already-dark-text');
+  const btnForceMidnight = document.getElementById('btn-force-midnight');
   const previewViewport = document.getElementById('preview-viewport');
   const previewMedia = document.getElementById('preview-media');
   const previewThemeName = document.getElementById('preview-theme-name');
@@ -181,6 +165,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let current = { ...DEFAULT_SETTINGS };
   let activeCategory = 'coder';
+  let activeHostname = '';
+  let pageStatus = null;
   const defaultMediaHtml = previewMedia.innerHTML;
 
   for (const opt of COMPANION_OPTIONS) {
@@ -243,9 +229,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.classList.toggle('is-enabled', Boolean(settings.enabled));
     previewThemeName.textContent = theme.name;
     previewBadge.textContent = settings.enabled ? 'ON' : 'OFF';
-    statusCaption.textContent = settings.enabled
-      ? `Cozy ${theme.name} active`
-      : 'Snoozing in daylight';
+    const isPausedDark = Boolean(
+      settings.enabled &&
+      pageStatus?.alreadyDark &&
+      activeHostname &&
+      !settings.disabledSites?.includes(activeHostname) &&
+      !settings.forcedSites?.includes(activeHostname)
+    );
+    statusCaption.textContent = isPausedDark
+      ? 'Already dark · paused'
+      : settings.enabled
+        ? `Cozy ${theme.name} active`
+        : 'Snoozing in daylight';
 
     const buddy = settings.enabled && settings.companionEnabled !== false
       ? resolveCompanion(settings.companionId, theme.id)
@@ -281,18 +276,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
-  const activeUrl = await getActiveTabUrl();
+  const activeTab = await getActiveTab();
+  const activeUrl = activeTab?.url ?? '';
   sitePill.textContent = formatSiteLabel(activeUrl);
   if (isRestrictedUrl(activeUrl)) {
     restrictedBanner.hidden = false;
   }
 
-  let activeHostname = '';
   try {
     if (activeUrl && !isRestrictedUrl(activeUrl) && !activeUrl.startsWith('file://')) {
       activeHostname = new URL(activeUrl).hostname;
     }
   } catch {}
+  pageStatus = activeTab?.id && !isRestrictedUrl(activeUrl) ? await getPageStatus(activeTab.id) : null;
+
+  const syncAlreadyDark = (settings) => {
+    const isExcluded = Boolean(activeHostname && settings.disabledSites?.includes(activeHostname));
+    const show = Boolean(activeHostname && pageStatus?.alreadyDark && !isExcluded);
+    if (alreadyDarkBanner) alreadyDarkBanner.hidden = !show;
+    if (!show) return;
+    const isForced = Boolean(settings.forcedSites?.includes(activeHostname));
+    if (alreadyDarkText) alreadyDarkText.textContent = isForced ? 'Forcing Midnight' : 'Paused on dark site';
+    if (btnForceMidnight) {
+      btnForceMidnight.textContent = isForced ? 'Auto-Skip' : 'Force Midnight';
+      btnForceMidnight.classList.toggle('is-forced', isForced);
+    }
+  };
 
   const syncSiteToggle = (disabledSites = []) => {
     if (!activeHostname) {
@@ -337,6 +346,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     syncMoodPills(current);
     syncSiteToggle(current.disabledSites);
+    syncAlreadyDark(current);
     syncPreview(current);
   };
 
@@ -363,7 +373,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     current.disabledSites = [...sites];
     syncSiteToggle(current.disabledSites);
+    syncAlreadyDark(current);
     persistSettings({ disabledSites: current.disabledSites });
+  });
+
+  btnForceMidnight?.addEventListener('click', () => {
+    if (!activeHostname) return;
+    const forced = new Set(current.forcedSites ?? []);
+    if (forced.has(activeHostname)) forced.delete(activeHostname);
+    else forced.add(activeHostname);
+    current.forcedSites = [...forced];
+    syncAlreadyDark(current);
+    syncPreview(current);
+    persistSettings({ forcedSites: current.forcedSites });
   });
 
   categoryTabs.addEventListener('click', (event) => {

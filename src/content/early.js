@@ -1,11 +1,31 @@
 import { getTheme, themeToCssVars } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
+import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList } from './dom-helpers.js';
 
-const EARLY_STYLE_ID = 'midnight-early-style';
+let latestEventSettings = null;
+let storageChangedDuringInit = false;
 
-function isSiteDisabled(settings) {
-  const host = globalThis.location?.hostname;
-  return Boolean(host && settings?.disabledSites?.includes(host));
+function removeEarlyStyle() {
+  document.getElementById(EARLY_STYLE_ID)?.remove();
+}
+
+const earlyRuntime = (globalThis.browser ?? globalThis.chrome)?.runtime;
+if (earlyRuntime?.onMessage?.addListener) {
+  earlyRuntime.onMessage.addListener((msg) => {
+    if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) {
+      latestEventSettings = msg.settings;
+      if (!msg.settings.enabled || isSiteInList(msg.settings.disabledSites)) {
+        removeEarlyStyle();
+      }
+    }
+  });
+}
+
+const earlyStorage = (globalThis.browser ?? globalThis.chrome)?.storage;
+if (earlyStorage?.onChanged?.addListener) {
+  earlyStorage.onChanged.addListener(() => {
+    storageChangedDuringInit = true;
+  });
 }
 
 /**
@@ -13,21 +33,34 @@ function isSiteDisabled(settings) {
  * @returns {Promise<void>}
  */
 async function injectEarlyTheme() {
-  const settings = await getSettings();
-  if (!settings.enabled || isSiteDisabled(settings)) return;
+  let settings = await getSettings();
+  if (latestEventSettings) {
+    settings = latestEventSettings;
+  } else if (storageChangedDuringInit) {
+    settings = await getSettings();
+  }
+
+  if (!settings.enabled || isSiteInList(settings.disabledSites)) {
+    removeEarlyStyle();
+    return;
+  }
 
   const root = document.documentElement;
-  if (!root || document.getElementById(EARLY_STYLE_ID)) return;
+  if (!root || document.getElementById(EARLY_STYLE_ID) || document.getElementById(ENGINE_STYLE_ID)) {
+    return;
+  }
 
   const theme = getTheme(settings.themeId);
   const style = document.createElement('style');
   style.id = EARLY_STYLE_ID;
   style.textContent = [
-    `:root {\n${themeToCssVars(theme, settings)}\n}`,
+    `:root {\ncolor-scheme: dark !important;\n${themeToCssVars(theme, settings)}\n}`,
     'html, body { background-color: var(--midnight-bg) !important; color: var(--midnight-text) !important; }',
   ].join('\n');
 
   root.appendChild(style);
 }
 
-injectEarlyTheme().catch(() => {});
+if (typeof document !== 'undefined') {
+  injectEarlyTheme().catch(() => {});
+}

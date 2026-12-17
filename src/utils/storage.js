@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   companionPosition: 'bottom-right',
   companionVoice: true,
   disabledSites: [],
+  forcedSites: [],
 });
 
 /**

@@ -3,6 +3,8 @@ import { parseColor, getRelativeLuminance, boostContrastForDarkBg } from '../uti
 import { getSettings } from '../utils/storage.js';
 import { resolveCompanion } from '../utils/buddies.js';
 import { playCompanionAudio } from '../utils/audio.js';
+import { needsPageFilter, isLightGradient } from './adapt.js';
+import { scheduleFrame, cancelFrame } from '../utils/frames.js';
 
 const ENGINE_CSS = typeof __MIDNIGHT_ENGINE_CSS__ === 'string' ? __MIDNIGHT_ENGINE_CSS__ : '';
 
@@ -13,7 +15,7 @@ const DEBOUNCE_MS = 150;
 const BATCH_BUDGET_MS = 12;
 
 const SKIP_TAGS = new Set(['IMG', 'VIDEO', 'CANVAS', 'SVG', 'IFRAME', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META']);
-const MIDNIGHT_ATTRS = ['data-midnight-bg', 'data-midnight-text', 'data-midnight-code-fg', 'data-midnight-orig-color'];
+const MIDNIGHT_ATTRS = ['data-midnight-bg', 'data-midnight-text', 'data-midnight-code-fg', 'data-midnight-orig-color', 'data-midnight-gradient', 'data-midnight-filter'];
 
 let isActive = false;
 let currentSettings = null;
@@ -26,31 +28,6 @@ let debounceTimer = null;
 let rafId = null;
 const pendingElements = new Set();
 const pendingMutationRoots = new Set();
-
-/**
- * Schedule a callback for the next animation frame (with setTimeout fallback for tests).
- * @param {() => void} fn
- * @returns {number}
- */
-function scheduleFrame(fn) {
-  if (typeof globalThis.requestAnimationFrame === 'function') {
-    return globalThis.requestAnimationFrame(fn);
-  }
-  return globalThis.setTimeout(fn, 0);
-}
-
-/**
- * Cancel a previously scheduled animation frame.
- * @param {number | null} id
- */
-function cancelFrame(id) {
-  if (id === null) return;
-  if (typeof globalThis.cancelAnimationFrame === 'function') {
-    globalThis.cancelAnimationFrame(id);
-  } else {
-    globalThis.clearTimeout(id);
-  }
-}
 
 /**
  * Set `--midnight-*` CSS custom properties on `document.documentElement.style`
@@ -71,6 +48,9 @@ export function applyThemeVars(settings) {
     const val = decl.slice(colonIdx + 1).replace(/;$/, '').trim();
     root.style.setProperty(prop, val);
   }
+
+  if (needsPageFilter(settings)) root.setAttribute('data-midnight-filter', '');
+  else root.removeAttribute('data-midnight-filter');
 
   if (!document.getElementById(ENGINE_STYLE_ID)) {
     const style = document.createElement('style');
@@ -111,6 +91,8 @@ export function processElement(el, theme) {
     const hasSurfaceAncestor = Boolean(el.parentElement?.closest('[data-midnight-bg="surface"]'));
     el.setAttribute('data-midnight-bg', hasSurfaceAncestor ? 'surfaceAlt' : 'surface');
   }
+
+  if (isLightGradient(style)) el.setAttribute('data-midnight-gradient', '');
 
   const fg = parseColor(style.color);
   if (fg) {
@@ -475,20 +457,28 @@ function handleSettingsUpdate(settings) {
   }
 }
 
+// Bumped on every settings event so a slower, older storage read is ignored.
+let settingsVersion = 0;
+
+function refreshSettings() {
+  const version = ++settingsVersion;
+  getSettings()
+    .then((s) => { if (version === settingsVersion) handleSettingsUpdate(s); })
+    .catch(() => {});
+}
+
 const runtimeApi = (globalThis.browser ?? globalThis.chrome)?.runtime;
 if (runtimeApi?.onMessage?.addListener) {
   runtimeApi.onMessage.addListener((msg) => {
-    if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) handleSettingsUpdate(msg.settings);
+    if (msg?.type !== 'SETTINGS_UPDATED' || !msg.settings) return;
+    settingsVersion += 1;
+    handleSettingsUpdate(msg.settings);
   });
 }
 
 const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
-if (storageApi?.onChanged?.addListener) {
-  storageApi.onChanged.addListener(() => {
-    getSettings().then(handleSettingsUpdate).catch(() => {});
-  });
-}
+storageApi?.onChanged?.addListener(refreshSettings);
 
 if (typeof document !== 'undefined' && document.documentElement) {
-  getSettings().then((s) => { if (s?.enabled) activate(s); }).catch(() => {});
+  refreshSettings();
 }

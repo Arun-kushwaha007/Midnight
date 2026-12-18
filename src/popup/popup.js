@@ -2,10 +2,15 @@ import { THEMES, THEME_CATEGORIES, getTheme } from '../themes.js';
 import { resolveCompanion, COMPANION_OPTIONS } from '../utils/buddies.js';
 import {
   DEFAULT_SETTINGS,
+  FINE_TUNE_DEFAULTS,
   getSettings,
   saveSettings,
-  resetSettings,
+  resetFineTuneSettings,
 } from '../utils/storage.js';
+import {
+  createSliderSaveQueue,
+  persistAndNotify,
+} from './popup-persistence.js';
 
 const RESTRICTED_PREFIXES = [
   'chrome://',
@@ -79,7 +84,7 @@ async function getActiveTabUrl() {
   }
 }
 
-async function notifyActiveTab(settings) {
+async function notifyActiveTab(settings, { beforeInject } = {}) {
   const api = globalThis.browser ?? globalThis.chrome;
   if (!api?.tabs?.query) return;
   try {
@@ -93,6 +98,9 @@ async function notifyActiveTab(settings) {
       });
     } catch {
       if (api.scripting?.executeScript) {
+        if (beforeInject) {
+          await beforeInject();
+        }
         await api.scripting.executeScript({
           target: { tabId: tab.id },
           files: ['src/content/early.js', 'src/content/engine.js'],
@@ -342,10 +350,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   syncUI(await getSettings());
 
-  const persistSettings = (partial) => {
-    void saveSettings(partial);
-    void notifyActiveTab(current);
-  };
+  const persistSettings = (partial) =>
+    persistAndNotify({
+      partial,
+      save: saveSettings,
+      notify: notifyActiveTab,
+      fallbackSettings: current,
+    });
 
   toggleEnabled.addEventListener('change', () => {
     current.enabled = toggleEnabled.checked;
@@ -417,15 +428,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  let sliderSaveTimer = null;
+  const sliderSaveQueue = createSliderSaveQueue({
+    save: saveSettings,
+    delayMs: 100,
+  });
+
   const scheduleSliderSave = (partial) => {
-    void notifyActiveTab(current);
-    if (sliderSaveTimer !== null) clearTimeout(sliderSaveTimer);
-    sliderSaveTimer = setTimeout(() => {
-      sliderSaveTimer = null;
-      void saveSettings(partial);
-    }, 100);
+    sliderSaveQueue.schedule(partial);
+    void notifyActiveTab(current, {
+      beforeInject: () => sliderSaveQueue.flush(),
+    });
   };
+
+  window.addEventListener('pagehide', () => {
+    void sliderSaveQueue.flush();
+  });
 
   const wireSlider = (input, output, key) => {
     input.addEventListener('input', () => {
@@ -454,22 +471,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => {
       const preset = MOOD_PRESETS[btn.dataset.preset];
       if (!preset) return;
-      if (sliderSaveTimer !== null) {
-        clearTimeout(sliderSaveTimer);
-        sliderSaveTimer = null;
-      }
+      sliderSaveQueue.discardKeys(Object.keys(preset));
       syncUI({ ...current, ...preset });
-      persistSettings(preset);
+      void persistSettings(preset);
     });
   }
 
   btnReset.addEventListener('click', async () => {
-    if (sliderSaveTimer !== null) {
-      clearTimeout(sliderSaveTimer);
-      sliderSaveTimer = null;
-    }
-    const defaults = await resetSettings();
-    syncUI(defaults);
-    void notifyActiveTab(defaults);
+    sliderSaveQueue.discardKeys(Object.keys(FINE_TUNE_DEFAULTS));
+    await sliderSaveQueue.flush();
+    const updated = await resetFineTuneSettings();
+    syncUI(updated);
+    await notifyActiveTab(updated);
   });
 });

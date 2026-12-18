@@ -64,6 +64,7 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     delete globalThis.document;
     delete globalThis.window;
     delete globalThis.top;
+    delete globalThis.__midnightEngineOwned;
   });
 
   it('skips translucent light overlays (alpha < 0.25) and invisible text (alpha < 0.1)', () => {
@@ -319,6 +320,54 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     messageHandler({ type: 'SETTINGS_UPDATED', settings: { enabled: true, themeId: 'dracula', forcedSites: [], companionEnabled: false } });
     assert.equal(byId.get('midnight-engine-style'), undefined);
     assert.ok(removedIds.includes('midnight-engine-style'));
+
+    delete globalThis.chrome;
+    delete globalThis.location;
+  });
+
+  it('skips descendants of #midnight-anime-buddy during classifyElement', () => {
+    const buddyImg = createMockElement('img', {
+      computed: { filter: 'none' },
+      closestMatch: (sel) => (sel === '#midnight-anime-buddy' ? {} : null),
+    });
+    globalThis.getComputedStyle = (el) => el._computed;
+    classifyElement(buddyImg, theme, { mediaDim: 90 });
+    assert.equal(buddyImg.getAttribute('data-midnight-media'), null);
+  });
+
+  it('prevents early.js from re-injecting onto already-dark pages once engine.js owns the page', async () => {
+    let earlyMsgHandler = null;
+    const byId = new Map();
+    const html = createMockElement('html');
+    html.appendChild = (node) => { if (node.id) byId.set(node.id, node); };
+
+    globalThis.window = globalThis;
+    globalThis.top = globalThis;
+    globalThis.location = { hostname: 'github.com' };
+    globalThis.document = {
+      documentElement: html,
+      getElementById: (id) => byId.get(id) ?? null,
+      createElement: (tag) => {
+        const node = createMockElement(tag);
+        node.remove = () => byId.delete(node.id);
+        return node;
+      },
+    };
+    globalThis.chrome = {
+      runtime: {
+        onMessage: { addListener: (fn) => { earlyMsgHandler = fn; } },
+      },
+      storage: {
+        local: { get: async (d) => ({ ...d, enabled: false }) },
+      },
+    };
+
+    globalThis.__midnightEngineOwned = true;
+    await import(`../src/content/early.js?t=${Date.now()}`);
+    assert.ok(typeof earlyMsgHandler === 'function');
+
+    earlyMsgHandler({ type: 'SETTINGS_UPDATED', settings: { enabled: true, themeId: 'dracula', disabledSites: [] } });
+    assert.equal(byId.get('midnight-early-style'), undefined);
 
     delete globalThis.chrome;
     delete globalThis.location;

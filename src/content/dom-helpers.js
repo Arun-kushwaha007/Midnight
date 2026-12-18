@@ -282,7 +282,15 @@ export function applyCssVarsToRoot(theme, settings) {
  * @param {WeakSet<Element>} [selfStyleTargets]
  */
 export function classifyElement(el, theme, settings, selfStyleTargets) {
-  if (!el || el.nodeType !== 1 || el.id === FILTER_OVERLAY_ID || el.id === BUDDY_ID) return;
+  if (
+    !el ||
+    el.nodeType !== 1 ||
+    el.id === FILTER_OVERLAY_ID ||
+    el.id === BUDDY_ID ||
+    el.closest?.(`#${BUDDY_ID}`)
+  ) {
+    return;
+  }
 
   const win = el.ownerDocument?.defaultView ?? globalThis;
 
@@ -335,7 +343,11 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   const fg = parseColor(style.color);
   if (fg && fg.a >= 0.1) {
     if (el.tagName !== 'A' && isSaturatedColor(fg)) {
-      const bgRole = el.getAttribute('data-midnight-bg') || el.closest?.('[data-midnight-bg]')?.getAttribute('data-midnight-bg');
+      const host = el.getRootNode?.()?.host;
+      const bgRole =
+        el.getAttribute('data-midnight-bg') ||
+        el.closest?.('[data-midnight-bg]')?.getAttribute('data-midnight-bg') ||
+        host?.closest?.('[data-midnight-bg]')?.getAttribute('data-midnight-bg');
       const targetBg = bgRole === 'surfaceAlt' ? theme.surfaceAlt : bgRole === 'surface' ? theme.surface : theme.bg;
       const boosted = boostContrastForDarkBg(style.color, targetBg, 4.5);
       if (boosted) applyBoostedColor(el, boosted, false, selfStyleTargets);

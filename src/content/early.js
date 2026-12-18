@@ -11,6 +11,9 @@ function applyEarlySettings(settings) {
     return;
   }
 
+  // Once engine.js has initialized, it owns theme/already-dark/forcedSites lifecycle.
+  if (globalThis.__midnightEngineOwned) return;
+
   const root = document.documentElement;
   if (!root || existing || document.getElementById(ENGINE_STYLE_ID)) return;
 

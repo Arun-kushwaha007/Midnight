@@ -11,46 +11,15 @@ import {
   createSliderSaveQueue,
   persistAndNotify,
 } from './popup-persistence.js';
-
-const RESTRICTED_PREFIXES = [
-  'chrome://',
-  'about:',
-  'edge://',
-  'chrome-extension://',
-  'moz-extension://',
-];
-
-const SHORT_NAMES = {
-  dracula: 'Dracula',
-  nord: 'Nord',
-  tokyonight: 'Tokyo',
-  gruvbox: 'Gruvbox',
-  onedark: 'One Dark',
-  catppuccin: 'Mocha',
-  solarized: 'Solarized',
-  demonslayer: 'Demon Slayer',
-  jjk: 'JJK',
-  spyxfamily: 'Spy×Family',
-  chainsawman: 'Chainsaw',
-  ghibli: 'Ghibli',
-  rezero: 'Re:Zero',
-  zerotwo: 'Zero Two',
-  megumin: 'Megumin',
-  dragonmaid: 'Dragon Maid',
-  bunny: 'Bunny Senpai',
-  miku: 'Miku',
-  eva: 'Eva Rei',
-  sao: 'SAO Asuna',
-  killlakill: 'Kill la Kill',
-  sakuramilk: 'Sakura',
-  matchanight: 'Matcha',
-  berrychoco: 'Berry',
-  sleepycloud: 'Cloud',
-  matrix: 'Matrix',
-  bladerunner: 'Blade',
-  arrakis: 'Arrakis',
-  gotham: 'Gotham',
-};
+import {
+  isRestrictedUrl,
+  formatSiteLabel,
+  getActiveTab,
+  getPageStatus,
+  notifyActiveTab,
+  createThemeButton,
+  applyPopupTheme,
+} from './popup-helpers.js';
 
 const MOOD_PRESETS = {
   cozy: { contrast: 95, brightness: 92, mediaDim: 80, sepia: 15 },
@@ -58,109 +27,15 @@ const MOOD_PRESETS = {
   crisp: { contrast: 112, brightness: 102, mediaDim: 95, sepia: 0 },
 };
 
-function isRestrictedUrl(url) {
-  return typeof url === 'string' && RESTRICTED_PREFIXES.some((prefix) => url.startsWith(prefix));
-}
-
-function formatSiteLabel(url) {
-  if (!url) return 'Ready';
-  if (isRestrictedUrl(url)) return 'Browser UI';
-  if (url.startsWith('file://')) return 'Local file';
-  try {
-    return new URL(url).hostname.replace(/^www\./, '') || 'Webpage';
-  } catch {
-    return 'Webpage';
-  }
-}
-
-async function getActiveTabUrl() {
-  const api = globalThis.browser ?? globalThis.chrome;
-  if (!api?.tabs?.query) return '';
-  try {
-    const tabs = await api.tabs.query({ active: true, currentWindow: true });
-    return tabs?.[0]?.url ?? '';
-  } catch {
-    return '';
-  }
-}
-
-async function notifyActiveTab(settings, { beforeInject } = {}) {
-  const api = globalThis.browser ?? globalThis.chrome;
-  if (!api?.tabs?.query) return;
-  try {
-    const tabs = await api.tabs.query({ active: true, currentWindow: true });
-    const tab = tabs?.[0];
-    if (!tab?.id || isRestrictedUrl(tab.url)) return;
-    try {
-      await api.tabs.sendMessage(tab.id, {
-        type: 'SETTINGS_UPDATED',
-        settings,
-      });
-    } catch {
-      if (api.scripting?.executeScript) {
-        if (beforeInject) {
-          await beforeInject();
-        }
-        await api.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ['src/content/early.js', 'src/content/engine.js'],
-        });
-      }
-    }
-  } catch {
-    // Ignore messaging errors on restricted or detached tabs.
-  }
-}
-
-function createThemeButton(theme) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'theme-card';
-  button.dataset.themeId = theme.id;
-  button.title = theme.name;
-  button.setAttribute('aria-pressed', 'false');
-
-  const pill = document.createElement('span');
-  pill.className = 'swatch-pill';
-  pill.setAttribute('aria-hidden', 'true');
-
-  const leftHalf = document.createElement('span');
-  leftHalf.className = 'swatch-half';
-  leftHalf.style.backgroundColor = theme.bg;
-
-  const rightHalf = document.createElement('span');
-  rightHalf.className = 'swatch-half';
-  rightHalf.style.backgroundColor = theme.accent;
-
-  pill.append(leftHalf, rightHalf);
-
-  const label = document.createElement('span');
-  label.className = 'theme-name';
-  label.textContent = SHORT_NAMES[theme.id] ?? theme.name;
-
-  button.append(pill, label);
-  return button;
-}
-
-function applyPopupTheme(theme) {
-  const root = document.documentElement.style;
-  root.setProperty('--ui-bg', theme.bg);
-  root.setProperty('--ui-surface', theme.surface);
-  root.setProperty('--ui-surface-alt', theme.surfaceAlt);
-  root.setProperty('--ui-border', theme.border);
-  root.setProperty('--ui-text', theme.text);
-  root.setProperty('--ui-text-muted', theme.textMuted);
-  root.setProperty('--ui-accent', theme.accent);
-  root.setProperty('--ui-link', theme.link);
-  root.setProperty('--ui-code-bg', theme.codeBg);
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
   const toggleEnabled = document.getElementById('toggle-enabled');
   const sitePill = document.getElementById('site-pill');
   const btnToggleSite = document.getElementById('btn-toggle-site');
   const statusCaption = document.getElementById('status-caption');
   const restrictedBanner = document.getElementById('restricted-banner');
+  const alreadyDarkBanner = document.getElementById('already-dark-banner');
+  const alreadyDarkText = document.getElementById('already-dark-text');
+  const btnForceMidnight = document.getElementById('btn-force-midnight');
   const previewViewport = document.getElementById('preview-viewport');
   const previewMedia = document.getElementById('preview-media');
   const previewThemeName = document.getElementById('preview-theme-name');
@@ -189,6 +64,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let current = { ...DEFAULT_SETTINGS };
   let activeCategory = 'coder';
+  let activeHostname = '';
+  let pageStatus = null;
   const defaultMediaHtml = previewMedia.innerHTML;
 
   for (const opt of COMPANION_OPTIONS) {
@@ -251,9 +128,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.classList.toggle('is-enabled', Boolean(settings.enabled));
     previewThemeName.textContent = theme.name;
     previewBadge.textContent = settings.enabled ? 'ON' : 'OFF';
-    statusCaption.textContent = settings.enabled
-      ? `Cozy ${theme.name} active`
-      : 'Snoozing in daylight';
+    const isPausedDark = Boolean(
+      settings.enabled &&
+      pageStatus?.alreadyDark &&
+      activeHostname &&
+      !settings.disabledSites?.includes(activeHostname) &&
+      !settings.forcedSites?.includes(activeHostname)
+    );
+    statusCaption.textContent = isPausedDark
+      ? 'Already dark · paused'
+      : settings.enabled
+        ? `Cozy ${theme.name} active`
+        : 'Snoozing in daylight';
 
     const buddy = settings.enabled && settings.companionEnabled !== false
       ? resolveCompanion(settings.companionId, theme.id)
@@ -289,18 +175,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
-  const activeUrl = await getActiveTabUrl();
+  const activeTab = await getActiveTab();
+  const activeUrl = activeTab?.url ?? '';
   sitePill.textContent = formatSiteLabel(activeUrl);
   if (isRestrictedUrl(activeUrl)) {
     restrictedBanner.hidden = false;
   }
 
-  let activeHostname = '';
   try {
     if (activeUrl && !isRestrictedUrl(activeUrl) && !activeUrl.startsWith('file://')) {
       activeHostname = new URL(activeUrl).hostname;
     }
   } catch {}
+  pageStatus = activeTab?.id && !isRestrictedUrl(activeUrl) ? await getPageStatus(activeTab.id) : null;
+
+  const syncAlreadyDark = (settings) => {
+    const isExcluded = Boolean(activeHostname && settings.disabledSites?.includes(activeHostname));
+    const show = Boolean(activeHostname && pageStatus?.alreadyDark && !isExcluded);
+    if (alreadyDarkBanner) alreadyDarkBanner.hidden = !show;
+    if (!show) return;
+    const isForced = Boolean(settings.forcedSites?.includes(activeHostname));
+    if (alreadyDarkText) alreadyDarkText.textContent = isForced ? 'Forcing Midnight' : 'Paused on dark site';
+    if (btnForceMidnight) {
+      btnForceMidnight.textContent = isForced ? 'Auto-Skip' : 'Force Midnight';
+      btnForceMidnight.classList.toggle('is-forced', isForced);
+    }
+  };
 
   const syncSiteToggle = (disabledSites = []) => {
     if (!activeHostname) {
@@ -345,6 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     syncMoodPills(current);
     syncSiteToggle(current.disabledSites);
+    syncAlreadyDark(current);
     syncPreview(current);
   };
 
@@ -374,7 +275,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     current.disabledSites = [...sites];
     syncSiteToggle(current.disabledSites);
+    syncAlreadyDark(current);
     persistSettings({ disabledSites: current.disabledSites });
+  });
+
+  btnForceMidnight?.addEventListener('click', () => {
+    if (!activeHostname) return;
+    const forced = new Set(current.forcedSites ?? []);
+    if (forced.has(activeHostname)) forced.delete(activeHostname);
+    else forced.add(activeHostname);
+    current.forcedSites = [...forced];
+    syncAlreadyDark(current);
+    syncPreview(current);
+    persistSettings({ forcedSites: current.forcedSites });
   });
 
   categoryTabs.addEventListener('click', (event) => {

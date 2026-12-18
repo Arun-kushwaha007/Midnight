@@ -1,23 +1,31 @@
-import { getTheme, themeToCssVars } from '../themes.js';
-import { parseColor, getRelativeLuminance, boostContrastForDarkBg } from '../utils/color.js';
+import { getTheme } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
 import { resolveCompanion } from '../utils/buddies.js';
 import { playCompanionAudio } from '../utils/audio.js';
-import { needsPageFilter, isLightGradient } from './adapt.js';
 import { scheduleFrame, cancelFrame } from '../utils/frames.js';
+import {
+  EARLY_STYLE_ID,
+  ENGINE_STYLE_ID,
+  BUDDY_ID,
+  isTopFrame,
+  isSiteInList,
+  detectAlreadyDark,
+  syncFilterOverlay,
+  restoreElementOrigColor,
+  ensureShadowStyle,
+  cleanupRoot,
+  applyCssVarsToRoot,
+  classifyElement,
+  collectMutationRoots,
+} from './dom-helpers.js';
 
 const ENGINE_CSS = typeof __MIDNIGHT_ENGINE_CSS__ === 'string' ? __MIDNIGHT_ENGINE_CSS__ : '';
 
-const EARLY_STYLE_ID = 'midnight-early-style';
-const ENGINE_STYLE_ID = 'midnight-engine-style';
-const BUDDY_ID = 'midnight-anime-buddy';
 const DEBOUNCE_MS = 150;
 const BATCH_BUDGET_MS = 12;
 
-const SKIP_TAGS = new Set(['IMG', 'VIDEO', 'CANVAS', 'SVG', 'IFRAME', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META']);
-const MIDNIGHT_ATTRS = ['data-midnight-bg', 'data-midnight-text', 'data-midnight-code-fg', 'data-midnight-orig-color', 'data-midnight-gradient', 'data-midnight-filter'];
-
 let isActive = false;
+let pageAlreadyDark = null;
 let currentSettings = null;
 let currentTheme = getTheme();
 let buddyDismissed = false;
@@ -28,6 +36,9 @@ let debounceTimer = null;
 let rafId = null;
 const pendingElements = new Set();
 const pendingMutationRoots = new Set();
+const trackedShadowRoots = new Set();
+const shadowObservers = new Map();
+const selfStyleTargets = new WeakSet();
 
 /**
  * Set `--midnight-*` CSS custom properties on `document.documentElement.style`
@@ -39,18 +50,7 @@ export function applyThemeVars(settings) {
   if (!root) return;
 
   currentTheme = getTheme(settings?.themeId);
-  const declarations = themeToCssVars(currentTheme, settings).split('\n');
-
-  for (const decl of declarations) {
-    const colonIdx = decl.indexOf(':');
-    if (colonIdx === -1) continue;
-    const prop = decl.slice(0, colonIdx).trim();
-    const val = decl.slice(colonIdx + 1).replace(/;$/, '').trim();
-    root.style.setProperty(prop, val);
-  }
-
-  if (needsPageFilter(settings)) root.setAttribute('data-midnight-filter', '');
-  else root.removeAttribute('data-midnight-filter');
+  applyCssVarsToRoot(currentTheme, settings);
 
   if (!document.getElementById(ENGINE_STYLE_ID)) {
     const style = document.createElement('style');
@@ -58,6 +58,10 @@ export function applyThemeVars(settings) {
     style.textContent = ENGINE_CSS;
     (document.head || root).appendChild(style);
   }
+  for (const sr of trackedShadowRoots) {
+    ensureShadowStyle(sr, ENGINE_CSS);
+  }
+  syncFilterOverlay(settings, isActive);
 }
 
 /**
@@ -66,46 +70,9 @@ export function applyThemeVars(settings) {
  * @param {ReturnType<typeof getTheme>} theme
  */
 export function processElement(el, theme) {
-  if (!el || el.nodeType !== 1 || SKIP_TAGS.has(el.tagName)) return;
-
-  const win = el.ownerDocument?.defaultView ?? globalThis;
-  const style = win.getComputedStyle(el);
-  if (!style) return;
-
-  if (el.closest?.('pre, code')) {
-    if (style.color) {
-      const boosted = boostContrastForDarkBg(style.color, theme.codeBg, 3.5);
-      if (boosted) {
-        if (!el.hasAttribute('data-midnight-orig-color')) {
-          el.setAttribute('data-midnight-orig-color', el.style.color || '');
-        }
-        el.style.setProperty('color', boosted, 'important');
-        el.setAttribute('data-midnight-code-fg', '1');
-      }
-    }
-    return;
-  }
-
-  const bg = parseColor(style.backgroundColor);
-  if (bg && bg.a > 0.05 && getRelativeLuminance(bg) > 0.40) {
-    const hasSurfaceAncestor = Boolean(el.parentElement?.closest('[data-midnight-bg="surface"]'));
-    el.setAttribute('data-midnight-bg', hasSurfaceAncestor ? 'surfaceAlt' : 'surface');
-  }
-
-  if (isLightGradient(style)) el.setAttribute('data-midnight-gradient', '');
-
-  const fg = parseColor(style.color);
-  if (fg) {
-    const lum = getRelativeLuminance(fg);
-    if (lum < 0.40) {
-      el.setAttribute('data-midnight-text', lum >= 0.25 ? 'muted' : 'primary');
-    }
-  }
+  classifyElement(el, theme, currentSettings, selfStyleTargets);
 }
 
-/**
- * Flush queued elements in time-budgeted animation frames.
- */
 function flushQueue() {
   rafId = null;
   if (!isActive || pendingElements.size === 0) {
@@ -124,26 +91,51 @@ function flushQueue() {
   }
 }
 
+function attachShadowRoot(shadowRoot) {
+  if (!shadowRoot) return;
+  trackedShadowRoots.add(shadowRoot);
+  ensureShadowStyle(shadowRoot, ENGINE_CSS);
+  if (!shadowObservers.has(shadowRoot) && typeof MutationObserver === 'function') {
+    const srObs = new MutationObserver(handleMutations);
+    srObs.observe(shadowRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    shadowObservers.set(shadowRoot, srObs);
+  }
+  enqueueElements(shadowRoot);
+}
+
 /**
- * Enqueue `root` and all its descendant elements for rAF-batched processing.
- * @param {Element | Document | null} root
+ * Enqueue `root` and all its descendant elements (including open Shadow DOM trees) for rAF-batched processing.
+ * @param {Element | Document | ShadowRoot | null} root
  */
 export function enqueueElements(root) {
   if (!root || !isActive) return;
 
   if (root.nodeType === 1) {
     pendingElements.add(root);
+    if (root.shadowRoot) attachShadowRoot(root.shadowRoot);
   }
   if (typeof root.querySelectorAll === 'function') {
-    const descendants = root.querySelectorAll('*');
-    for (const el of descendants) {
+    for (const el of root.querySelectorAll('*')) {
       pendingElements.add(el);
+      if (el.shadowRoot) attachShadowRoot(el.shadowRoot);
     }
   }
 
   if (pendingElements.size > 0 && rafId === null) {
     rafId = scheduleFrame(flushQueue);
   }
+}
+
+function handleMutations(mutations) {
+  if (!collectMutationRoots(mutations, pendingMutationRoots, selfStyleTargets)) return;
+  if (debounceTimer !== null) globalThis.clearTimeout(debounceTimer);
+  debounceTimer = globalThis.setTimeout(() => {
+    debounceTimer = null;
+    for (const node of pendingMutationRoots) {
+      enqueueElements(node);
+    }
+    pendingMutationRoots.clear();
+  }, DEBOUNCE_MS);
 }
 
 /**
@@ -153,55 +145,7 @@ function startObserver() {
   const root = document.documentElement;
   if (!root || observer || typeof MutationObserver !== 'function') return;
 
-  observer = new MutationObserver((mutations) => {
-    let hasRelevant = false;
-    for (const mutation of mutations) {
-      const target = mutation.target;
-      if (
-        target?.id === EARLY_STYLE_ID ||
-        target?.id === ENGINE_STYLE_ID ||
-        target?.id === BUDDY_ID ||
-        target?.closest?.(`#${BUDDY_ID}`)
-      ) {
-        continue;
-      }
-      if (mutation.type === 'attributes') {
-        if (mutation.attributeName?.startsWith('data-midnight-')) continue;
-        if (target === root && mutation.attributeName === 'style') continue;
-        if (target?.nodeType === 1) {
-          pendingMutationRoots.add(target);
-          hasRelevant = true;
-        }
-        continue;
-      }
-      if (mutation.type === 'childList') {
-        for (const node of mutation.addedNodes) {
-          if (
-            node.nodeType === 1 &&
-            node.id !== EARLY_STYLE_ID &&
-            node.id !== ENGINE_STYLE_ID &&
-            node.id !== BUDDY_ID
-          ) {
-            pendingMutationRoots.add(node);
-            hasRelevant = true;
-          }
-        }
-      }
-    }
-
-    if (!hasRelevant) return;
-    if (debounceTimer !== null) {
-      globalThis.clearTimeout(debounceTimer);
-    }
-    debounceTimer = globalThis.setTimeout(() => {
-      debounceTimer = null;
-      for (const node of pendingMutationRoots) {
-        enqueueElements(node);
-      }
-      pendingMutationRoots.clear();
-    }, DEBOUNCE_MS);
-  });
-
+  observer = new MutationObserver(handleMutations);
   observer.observe(root, {
     childList: true,
     subtree: true,
@@ -278,7 +222,7 @@ function triggerBuddyInteraction(container, buddy, theme, settings = currentSett
 }
 
 function syncAnimeBuddy(theme, settings = currentSettings) {
-  if (settings?.companionEnabled === false) {
+  if (!isTopFrame() || settings?.companionEnabled === false) {
     removeAnimeBuddy();
     return;
   }
@@ -387,11 +331,17 @@ export function teardown() {
   isActive = false;
   buddyDismissed = false;
   removeAnimeBuddy();
+  syncFilterOverlay(null, false);
 
   if (observer) {
     observer.disconnect();
     observer = null;
   }
+  for (const srObs of shadowObservers.values()) {
+    srObs.disconnect();
+  }
+  shadowObservers.clear();
+
   if (debounceTimer !== null) {
     globalThis.clearTimeout(debounceTimer);
     debounceTimer = null;
@@ -402,20 +352,11 @@ export function teardown() {
   pendingMutationRoots.clear();
 
   document.getElementById(EARLY_STYLE_ID)?.remove();
-  document.getElementById(ENGINE_STYLE_ID)?.remove();
-
-  for (const el of document.querySelectorAll('[data-midnight-code-fg]')) {
-    const origColor = el.getAttribute('data-midnight-orig-color');
-    if (origColor) {
-      el.style.setProperty('color', origColor);
-    } else {
-      el.style.removeProperty('color');
-    }
+  cleanupRoot(document, selfStyleTargets);
+  for (const sr of trackedShadowRoots) {
+    cleanupRoot(sr, selfStyleTargets);
   }
-
-  for (const attr of MIDNIGHT_ATTRS) {
-    document.querySelectorAll(`[${attr}]`).forEach((el) => el.removeAttribute(attr));
-  }
+  trackedShadowRoots.clear();
 
   const rootStyle = document.documentElement?.style;
   if (rootStyle) {
@@ -424,28 +365,54 @@ export function teardown() {
   }
 }
 
-function isSiteDisabled(settings) {
-  const host = globalThis.location?.hostname;
-  return Boolean(host && settings?.disabledSites?.includes(host));
-}
-
 /**
  * Activate the engine with the provided settings.
  * @param {object} settings
  */
 function activate(settings) {
+  const prevMediaDim = currentSettings?.mediaDim;
   currentSettings = settings;
-  if (isSiteDisabled(settings)) {
+  if (isSiteInList(settings?.disabledSites)) {
     teardown();
     return;
   }
+
+  const isForced = isSiteInList(settings?.forcedSites);
+  if (!isForced) {
+    if (pageAlreadyDark === null) {
+      pageAlreadyDark = detectAlreadyDark();
+    }
+    if (pageAlreadyDark) {
+      teardown();
+      return;
+    }
+  }
+
+  const prevThemeId = currentTheme?.id;
   const wasActive = isActive;
   isActive = true;
   applyThemeVars(settings);
   syncAnimeBuddy(currentTheme, settings);
+
   if (!wasActive) {
     enqueueElements(document.documentElement);
     startObserver();
+  } else if (prevThemeId !== currentTheme.id || prevMediaDim !== settings?.mediaDim) {
+    for (const el of document.querySelectorAll('[data-midnight-orig-color]')) {
+      restoreElementOrigColor(el, selfStyleTargets);
+    }
+    for (const sr of trackedShadowRoots) {
+      for (const el of sr.querySelectorAll?.('[data-midnight-orig-color]') ?? []) {
+        restoreElementOrigColor(el, selfStyleTargets);
+      }
+    }
+    if ((settings?.mediaDim ?? 90) >= 100) {
+      document.querySelectorAll('[data-midnight-media]').forEach((el) => el.removeAttribute('data-midnight-media'));
+      for (const sr of trackedShadowRoots) {
+        sr.querySelectorAll?.('[data-midnight-media]')?.forEach((el) => el.removeAttribute('data-midnight-media'));
+      }
+    }
+    enqueueElements(document.documentElement);
   }
 }
 
@@ -469,10 +436,18 @@ function refreshSettings() {
 
 const runtimeApi = (globalThis.browser ?? globalThis.chrome)?.runtime;
 if (runtimeApi?.onMessage?.addListener) {
-  runtimeApi.onMessage.addListener((msg) => {
-    if (msg?.type !== 'SETTINGS_UPDATED' || !msg.settings) return;
-    settingsVersion += 1;
-    handleSettingsUpdate(msg.settings);
+  runtimeApi.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) {
+      settingsVersion += 1;
+      handleSettingsUpdate(msg.settings);
+      return;
+    }
+    if (msg?.type === 'GET_PAGE_STATUS' && isTopFrame()) {
+      if (pageAlreadyDark === null) {
+        pageAlreadyDark = detectAlreadyDark();
+      }
+      sendResponse({ alreadyDark: pageAlreadyDark, active: isActive });
+    }
   });
 }
 

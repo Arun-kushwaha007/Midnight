@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   companionPosition: 'bottom-right',
   companionVoice: true,
   disabledSites: [],
+  forcedSites: [],
 });
 
 export const FINE_TUNE_DEFAULTS = Object.freeze({
@@ -30,6 +31,7 @@ function createDefaultSettings() {
   return {
     ...DEFAULT_SETTINGS,
     disabledSites: [...DEFAULT_SETTINGS.disabledSites],
+    forcedSites: [...DEFAULT_SETTINGS.forcedSites],
   };
 }
 
@@ -42,6 +44,9 @@ function sanitizeStored(stored) {
   const merged = { ...defaults, ...clean };
   merged.disabledSites = Array.isArray(merged.disabledSites)
     ? [...merged.disabledSites]
+    : [];
+  merged.forcedSites = Array.isArray(merged.forcedSites)
+    ? [...merged.forcedSites]
     : [];
   return merged;
 }

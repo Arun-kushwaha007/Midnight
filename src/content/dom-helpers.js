@@ -326,6 +326,10 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     );
     el.setAttribute('data-midnight-bg', hasSurfaceAncestor ? 'surfaceAlt' : 'surface');
     if (lightGrad) el.setAttribute('data-midnight-gradient', '1');
+    else el.removeAttribute('data-midnight-gradient');
+  } else {
+    el.removeAttribute('data-midnight-bg');
+    el.removeAttribute('data-midnight-gradient');
   }
 
   const fg = parseColor(style.color);

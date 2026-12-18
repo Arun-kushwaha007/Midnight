@@ -397,7 +397,7 @@ function activate(settings) {
   if (!wasActive) {
     enqueueElements(document.documentElement);
     startObserver();
-  } else if (prevThemeId !== currentTheme.id || prevMediaDim !== settings?.mediaDim) {
+  } else if (prevThemeId !== currentTheme.id) {
     for (const el of document.querySelectorAll('[data-midnight-orig-color]')) {
       restoreElementOrigColor(el, selfStyleTargets);
     }
@@ -406,13 +406,24 @@ function activate(settings) {
         restoreElementOrigColor(el, selfStyleTargets);
       }
     }
-    if ((settings?.mediaDim ?? 90) >= 100) {
+    enqueueElements(document.documentElement);
+  } else if (prevMediaDim !== settings?.mediaDim) {
+    const nextMediaDim = settings?.mediaDim ?? 90;
+    if (nextMediaDim >= 100) {
       document.querySelectorAll('[data-midnight-media]').forEach((el) => el.removeAttribute('data-midnight-media'));
       for (const sr of trackedShadowRoots) {
         sr.querySelectorAll?.('[data-midnight-media]')?.forEach((el) => el.removeAttribute('data-midnight-media'));
       }
+    } else if ((prevMediaDim ?? 90) >= 100) {
+      const mediaSel = 'img, video, [role="img"]';
+      document.querySelectorAll(mediaSel).forEach((el) => pendingElements.add(el));
+      for (const sr of trackedShadowRoots) {
+        sr.querySelectorAll?.(mediaSel)?.forEach((el) => pendingElements.add(el));
+      }
+      if (pendingElements.size > 0 && rafId === null) {
+        rafId = scheduleFrame(flushQueue);
+      }
     }
-    enqueueElements(document.documentElement);
   }
 }
 
@@ -455,5 +466,6 @@ const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
 storageApi?.onChanged?.addListener(refreshSettings);
 
 if (typeof document !== 'undefined' && document.documentElement) {
+  globalThis.__midnightEngineOwned = true;
   refreshSettings();
 }

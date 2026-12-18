@@ -128,18 +128,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.classList.toggle('is-enabled', Boolean(settings.enabled));
     previewThemeName.textContent = theme.name;
     previewBadge.textContent = settings.enabled ? 'ON' : 'OFF';
+    const isSiteOff = Boolean(activeHostname && settings.disabledSites?.includes(activeHostname));
     const isPausedDark = Boolean(
       settings.enabled &&
       pageStatus?.alreadyDark &&
       activeHostname &&
-      !settings.disabledSites?.includes(activeHostname) &&
+      !isSiteOff &&
       !settings.forcedSites?.includes(activeHostname)
     );
-    statusCaption.textContent = isPausedDark
-      ? 'Already dark · paused'
-      : settings.enabled
-        ? `Cozy ${theme.name} active`
-        : 'Snoozing in daylight';
+    statusCaption.textContent = !settings.enabled
+      ? 'Snoozing in daylight'
+      : isSiteOff
+        ? 'Paused on this site'
+        : isPausedDark
+          ? 'Already dark · paused'
+          : `Cozy ${theme.name} active`;
 
     const buddy = settings.enabled && settings.companionEnabled !== false
       ? resolveCompanion(settings.companionId, theme.id)

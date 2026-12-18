@@ -4,6 +4,7 @@ import {
   parseColor,
   getRelativeLuminance,
   getContrastRatio,
+  compositeOver,
   rgbToHsl,
   hslToRgb,
   boostContrastForDarkBg,
@@ -108,6 +109,23 @@ describe('boostContrastForDarkBg', () => {
     const result = boostContrastForDarkBg('#f8f8f2', '#1e1f29', 3.5);
     assert.equal(result, null);
   });
+
+  it('guarantees composited contrast >= minRatio for translucent foreground colors', () => {
+    const bgHex = '#1e1f29';
+    const bg = parseColor(bgHex);
+
+    // At alpha 0.3, even white composited over #1e1f29 is below 4.5:1 -> must fall back to opaque rgb()
+    const veryLowAlphaBoost = boostContrastForDarkBg('rgba(0, 0, 0, 0.3)', bgHex, 4.5);
+    assert.ok(veryLowAlphaBoost && veryLowAlphaBoost.startsWith('rgb('));
+    assert.ok(getContrastRatio(compositeOver(parseColor(veryLowAlphaBoost), bg), bg) >= 4.5);
+
+    // At alpha 0.5, composited lightness can meet 4.5:1 while preserving alpha
+    const halfAlphaBoost = boostContrastForDarkBg('rgba(0, 0, 0, 0.5)', bgHex, 4.5);
+    assert.ok(halfAlphaBoost && halfAlphaBoost.startsWith('rgba('));
+    const parsedHalf = parseColor(halfAlphaBoost);
+    assert.equal(parsedHalf.a, 0.5);
+    assert.ok(getContrastRatio(compositeOver(parsedHalf, bg), bg) >= 4.5);
+  });
 });
 
 describe('isSaturatedColor and hasLightGradient', () => {
@@ -118,9 +136,11 @@ describe('isSaturatedColor and hasLightGradient', () => {
     assert.equal(isSaturatedColor(parseColor('#64748b')), false);
   });
 
-  it('detects light CSS gradients while ignoring url() images and dark gradients', () => {
+  it('detects light CSS gradients while ignoring url() images, text-clipped, and dark gradients', () => {
     assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #f1f5f9)'), true);
     assert.equal(hasLightGradient('linear-gradient(to bottom, rgb(255 255 255), oklch(0.95 0 0))'), true);
+    assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #f1f5f9)', { backgroundClip: 'text' }), false);
+    assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #000000)'), false);
     assert.equal(hasLightGradient('linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.7)), url(hero.jpg)'), false);
     assert.equal(hasLightGradient('linear-gradient(135deg, #1e1b4b, #312e81)'), false);
   });

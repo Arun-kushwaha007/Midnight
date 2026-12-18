@@ -217,6 +217,43 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     assert.equal(img.getAttribute('data-midnight-media'), null);
   });
 
+  it('clears stale bg/gradient/text attributes and restores inline colors when a site changes styles dynamically', () => {
+    let classColor = '#991b1b';
+    let bg = 'rgb(255, 255, 255)';
+    let bgImage = 'linear-gradient(to bottom, #ffffff, #f1f5f9)';
+
+    const el = createMockElement('div');
+    globalThis.getComputedStyle = () => ({
+      backgroundColor: bg,
+      backgroundImage: bgImage,
+      color: el.style.getPropertyValue('color') || classColor,
+    });
+
+    classifyElement(el, theme, { mediaDim: 90 });
+    assert.equal(el.getAttribute('data-midnight-bg'), 'surface');
+    assert.equal(el.getAttribute('data-midnight-gradient'), '1');
+    assert.equal(el.getAttribute('data-midnight-fg-boosted'), '1');
+
+    // Site switches to dark background, removes gradient, and changes class color to white
+    bg = 'rgb(15, 23, 42)';
+    bgImage = 'none';
+    classColor = 'rgb(255, 255, 255)';
+
+    classifyElement(el, theme, { mediaDim: 90 });
+    assert.equal(el.getAttribute('data-midnight-bg'), null);
+    assert.equal(el.getAttribute('data-midnight-gradient'), null);
+    assert.equal(el.getAttribute('data-midnight-fg-boosted'), null);
+    assert.equal(el.style.getPropertyValue('color'), '');
+
+    // Also verify if the site directly sets a new inline color, Midnight does not overwrite it with stale origColor
+    el.style.setProperty('color', '#991b1b');
+    classifyElement(el, theme, { mediaDim: 90 });
+    assert.equal(el.getAttribute('data-midnight-fg-boosted'), '1');
+    el.style.setProperty('color', 'rgb(255, 255, 255)');
+    classifyElement(el, theme, { mediaDim: 90 });
+    assert.equal(el.style.getPropertyValue('color'), 'rgb(255, 255, 255)');
+  });
+
   it('cleans up ShadowRoot styles and attributes via cleanupRoot', () => {
     const shadowStyle = createMockElement('style', { id: 'midnight-engine-style' });
     const shadowCard = createMockElement('div', { attrs: { 'data-midnight-bg': 'surface' } });

@@ -2,6 +2,7 @@ import { getTheme } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
 import { resolveCompanion } from '../utils/buddies.js';
 import { playCompanionAudio } from '../utils/audio.js';
+import { scheduleFrame, cancelFrame } from '../utils/frames.js';
 import {
   EARLY_STYLE_ID,
   ENGINE_STYLE_ID,
@@ -15,8 +16,6 @@ import {
   cleanupRoot,
   applyCssVarsToRoot,
   classifyElement,
-  scheduleFrame,
-  cancelFrame,
   collectMutationRoots,
 } from './dom-helpers.js';
 

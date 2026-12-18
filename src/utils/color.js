@@ -309,7 +309,25 @@ export function hslToRgb({ h, s, l }) {
 }
 
 /**
- * Boost a foreground color's lightness on a dark background until it reaches minRatio.
+ * Alpha-composite a foreground color over an opaque background color.
+ * @param {{ r: number, g: number, b: number, a?: number }} fg
+ * @param {{ r: number, g: number, b: number }} bg
+ * @returns {{ r: number, g: number, b: number }}
+ */
+export function compositeOver(fg, bg) {
+  const a = fg.a ?? 1;
+  if (a >= 1) return fg;
+  return {
+    r: Math.round(fg.r * a + bg.r * (1 - a)),
+    g: Math.round(fg.g * a + bg.g * (1 - a)),
+    b: Math.round(fg.b * a + bg.b * (1 - a)),
+  };
+}
+
+/**
+ * Boost a foreground color's lightness on a dark background until the composited
+ * result reaches minRatio. Falls back to an opaque boosted color when the original
+ * alpha cannot meet minRatio even at maximum lightness.
  * Returns null if the colors cannot be parsed or already meet minRatio.
  * @param {string} fgStr
  * @param {string} bgStr
@@ -320,9 +338,12 @@ export function boostContrastForDarkBg(fgStr, bgStr, minRatio = 4.5) {
   const fg = parseColor(fgStr);
   const bg = parseColor(bgStr);
   if (!fg || !bg) return null;
-  if (getContrastRatio(fg, bg) >= minRatio) return null;
+  if (getContrastRatio(compositeOver(fg, bg), bg) >= minRatio) return null;
 
   const { h, s, l } = rgbToHsl(fg);
+  const maxAtAlpha = compositeOver({ ...hslToRgb({ h, s, l: 100 }), a: fg.a }, bg);
+  const effectiveAlpha = fg.a < 1 && getContrastRatio(maxAtAlpha, bg) >= minRatio ? fg.a : 1;
+
   let low = l;
   let high = 100;
   let bestRgb = hslToRgb({ h, s, l: 100 });
@@ -330,7 +351,8 @@ export function boostContrastForDarkBg(fgStr, bgStr, minRatio = 4.5) {
   for (let i = 0; i < 16; i += 1) {
     const mid = (low + high) / 2;
     const candidate = hslToRgb({ h, s, l: mid });
-    if (getContrastRatio(candidate, bg) >= minRatio) {
+    const composited = effectiveAlpha < 1 ? compositeOver({ ...candidate, a: effectiveAlpha }, bg) : candidate;
+    if (getContrastRatio(composited, bg) >= minRatio) {
       bestRgb = candidate;
       high = mid;
     } else {
@@ -338,8 +360,8 @@ export function boostContrastForDarkBg(fgStr, bgStr, minRatio = 4.5) {
     }
   }
 
-  return fg.a < 1
-    ? `rgba(${bestRgb.r}, ${bestRgb.g}, ${bestRgb.b}, ${fg.a})`
+  return effectiveAlpha < 1
+    ? `rgba(${bestRgb.r}, ${bestRgb.g}, ${bestRgb.b}, ${effectiveAlpha})`
     : `rgb(${bestRgb.r}, ${bestRgb.g}, ${bestRgb.b})`;
 }
 
@@ -357,26 +379,32 @@ export function isSaturatedColor(rgb) {
 }
 
 /**
- * Return true if a CSS background-image string is a light gradient without a url() image.
+ * Return true if a CSS background-image string is a light gradient without a url() image
+ * or `background-clip: text`.
  * @param {string} bgImage
+ * @param {{ backgroundClip?: string, webkitBackgroundClip?: string }} [style]
  * @returns {boolean}
  */
-export function hasLightGradient(bgImage) {
+export function hasLightGradient(bgImage, style) {
   if (typeof bgImage !== 'string' || !bgImage || bgImage === 'none') return false;
+  if (`${style?.backgroundClip ?? ''} ${style?.webkitBackgroundClip ?? ''}`.includes('text')) return false;
   const lower = bgImage.toLowerCase();
   if (!lower.includes('-gradient(') || lower.includes('url(')) return false;
 
   const matches = bgImage.match(GRADIENT_STOP_RE);
   if (!matches) return false;
 
-  let opaqueCount = 0;
-  let lumSum = 0;
+  let visibleCount = 0;
   for (const token of matches) {
     const parsed = parseColor(token);
-    if (!parsed || parsed.a < 0.25) continue;
-    opaqueCount += 1;
-    lumSum += getRelativeLuminance(parsed);
+    if (!parsed) continue;
+    if (parsed.a < 0.25) {
+      if (getRelativeLuminance(parsed) <= 0.40 && parsed.a > 0.05) return false;
+      continue;
+    }
+    visibleCount += 1;
+    if (getRelativeLuminance(parsed) <= 0.40) return false;
   }
 
-  return opaqueCount > 0 && lumSum / opaqueCount > 0.40;
+  return visibleCount > 0;
 }

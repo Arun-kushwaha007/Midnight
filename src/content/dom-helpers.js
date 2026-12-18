@@ -6,6 +6,7 @@ import {
   isSaturatedColor,
   hasLightGradient,
 } from '../utils/color.js';
+import { needsPageFilter } from './adapt.js';
 
 export const EARLY_STYLE_ID = 'midnight-early-style';
 export const ENGINE_STYLE_ID = 'midnight-engine-style';
@@ -23,6 +24,7 @@ export const MIDNIGHT_ATTRS = [
   'data-midnight-fg-boosted',
   'data-midnight-orig-color',
   'data-midnight-orig-color-priority',
+  'data-midnight-boosted-color',
 ];
 
 const ALREADY_DARK_LUMINANCE = 0.18;
@@ -138,12 +140,7 @@ export function syncFilterOverlay(settings, active) {
   const root = doc?.documentElement;
   if (!root) return;
 
-  const needsFilter =
-    active &&
-    isTopFrame() &&
-    ((settings?.brightness ?? 100) !== 100 ||
-      (settings?.contrast ?? 100) !== 100 ||
-      (settings?.sepia ?? 0) !== 0);
+  const needsFilter = active && isTopFrame() && needsPageFilter(settings);
 
   const existing = doc.getElementById(FILTER_OVERLAY_ID);
   if (!needsFilter) {
@@ -161,26 +158,37 @@ export function syncFilterOverlay(settings, active) {
 
 /**
  * Restore an element's original inline color and !important priority if modified by Midnight.
+ * When `onlyIfUnchanged` is true (during reclassification), avoids overwriting if the page itself
+ * already replaced Midnight's inline color with a new value.
  * @param {Element} el
  * @param {WeakSet<Element>} [selfStyleTargets]
+ * @param {boolean} [onlyIfUnchanged=false]
  */
-export function restoreElementOrigColor(el, selfStyleTargets) {
+export function restoreElementOrigColor(el, selfStyleTargets, onlyIfUnchanged = false) {
   if (!el?.hasAttribute?.('data-midnight-orig-color')) return;
   const origColor = el.getAttribute('data-midnight-orig-color');
   const origPriority = el.getAttribute('data-midnight-orig-color-priority') || '';
+  const boostedRecorded = el.getAttribute('data-midnight-boosted-color');
+  const currentInline = el.style.getPropertyValue('color');
 
-  if (selfStyleTargets) {
-    selfStyleTargets.add(el);
-    globalThis.queueMicrotask(() => selfStyleTargets.delete(el));
+  const siteChangedInline =
+    onlyIfUnchanged && boostedRecorded !== null && currentInline !== boostedRecorded;
+
+  if (!siteChangedInline) {
+    if (selfStyleTargets) selfStyleTargets.add(el);
+    if (origColor) {
+      el.style.setProperty('color', origColor, origPriority);
+    } else {
+      el.style.removeProperty('color');
+    }
+    if (selfStyleTargets) {
+      globalThis.queueMicrotask(() => selfStyleTargets.delete(el));
+    }
   }
 
-  if (origColor) {
-    el.style.setProperty('color', origColor, origPriority);
-  } else {
-    el.style.removeProperty('color');
-  }
   el.removeAttribute('data-midnight-orig-color');
   el.removeAttribute('data-midnight-orig-color-priority');
+  el.removeAttribute('data-midnight-boosted-color');
   el.removeAttribute('data-midnight-code-fg');
   el.removeAttribute('data-midnight-fg-boosted');
 }
@@ -202,13 +210,14 @@ export function applyBoostedColor(el, boosted, isCode, selfStyleTargets) {
     el.style.getPropertyValue('color') !== boosted ||
     el.style.getPropertyPriority('color') !== 'important'
   ) {
+    if (selfStyleTargets) selfStyleTargets.add(el);
+    el.style.setProperty('color', boosted, 'important');
     if (selfStyleTargets) {
-      selfStyleTargets.add(el);
       globalThis.queueMicrotask(() => selfStyleTargets.delete(el));
     }
-    el.style.setProperty('color', boosted, 'important');
   }
 
+  el.setAttribute('data-midnight-boosted-color', el.style.getPropertyValue('color') || boosted);
   el.setAttribute(isCode ? 'data-midnight-code-fg' : 'data-midnight-fg-boosted', '1');
 }
 
@@ -290,6 +299,12 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     return;
   }
 
+  // Restore any Midnight color/attribute overrides before measuring so dynamic site style changes are seen accurately.
+  restoreElementOrigColor(el, selfStyleTargets, true);
+  el.removeAttribute('data-midnight-bg');
+  el.removeAttribute('data-midnight-gradient');
+  el.removeAttribute('data-midnight-text');
+
   const style = win.getComputedStyle(el);
   if (!style) return;
 
@@ -303,7 +318,7 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
 
   const bg = parseColor(style.backgroundColor);
   const lightBg = Boolean(bg && bg.a >= 0.25 && getRelativeLuminance(bg) > 0.40);
-  const lightGrad = hasLightGradient(style.backgroundImage);
+  const lightGrad = hasLightGradient(style.backgroundImage, style);
   if (lightBg || lightGrad) {
     const host = el.getRootNode?.()?.host;
     const hasSurfaceAncestor = Boolean(
@@ -320,37 +335,12 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
       const targetBg = bgRole === 'surfaceAlt' ? theme.surfaceAlt : bgRole === 'surface' ? theme.surface : theme.bg;
       const boosted = boostContrastForDarkBg(style.color, targetBg, 4.5);
       if (boosted) applyBoostedColor(el, boosted, false, selfStyleTargets);
-      el.removeAttribute('data-midnight-text');
     } else {
       const lum = getRelativeLuminance(fg);
       if (lum < 0.40) {
         el.setAttribute('data-midnight-text', lum >= 0.25 ? 'muted' : 'primary');
       }
     }
-  }
-}
-
-/**
- * Schedule a callback for the next animation frame (with setTimeout fallback for tests).
- * @param {() => void} fn
- * @returns {number}
- */
-export function scheduleFrame(fn) {
-  return typeof globalThis.requestAnimationFrame === 'function'
-    ? globalThis.requestAnimationFrame(fn)
-    : globalThis.setTimeout(fn, 0);
-}
-
-/**
- * Cancel a previously scheduled animation frame.
- * @param {number | null} id
- */
-export function cancelFrame(id) {
-  if (id === null) return;
-  if (typeof globalThis.cancelAnimationFrame === 'function') {
-    globalThis.cancelAnimationFrame(id);
-  } else {
-    globalThis.clearTimeout(id);
   }
 }
 

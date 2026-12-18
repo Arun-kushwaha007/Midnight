@@ -71,12 +71,8 @@ code,
   border-color: var(--midnight-border) !important;
 }
 
-<<<<<<< HEAD
 /* Zero specificity and no !important: a site's own filter (spoiler blur, NSFW mask) wins. */
 :where([data-midnight-media="dim"]) {
-=======
-[data-midnight-media="dim"] {
->>>>>>> d5ed41f (fix(engine,css): preserve late site media filters and tear down unforced dark pages)
   filter: brightness(var(--midnight-media-dim, 0.9));
 }
 

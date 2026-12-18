@@ -1,0 +1,117 @@
+const RESTRICTED_PREFIXES = [
+  'chrome://',
+  'about:',
+  'edge://',
+  'chrome-extension://',
+  'moz-extension://',
+];
+
+export const SHORT_NAMES = {
+  dracula: 'Dracula', nord: 'Nord', tokyonight: 'Tokyo', gruvbox: 'Gruvbox',
+  onedark: 'One Dark', catppuccin: 'Mocha', solarized: 'Solarized',
+  demonslayer: 'Demon Slayer', jjk: 'JJK', spyxfamily: 'Spy×Family',
+  chainsawman: 'Chainsaw', ghibli: 'Ghibli', rezero: 'Re:Zero',
+  zerotwo: 'Zero Two', megumin: 'Megumin', dragonmaid: 'Dragon Maid',
+  bunny: 'Bunny Senpai', miku: 'Miku', eva: 'Eva Rei', sao: 'SAO Asuna',
+  killlakill: 'Kill la Kill', sakuramilk: 'Sakura', matchanight: 'Matcha',
+  berrychoco: 'Berry', sleepycloud: 'Cloud', matrix: 'Matrix',
+  bladerunner: 'Blade', arrakis: 'Arrakis', gotham: 'Gotham',
+};
+
+export function isRestrictedUrl(url) {
+  return typeof url === 'string' && RESTRICTED_PREFIXES.some((prefix) => url.startsWith(prefix));
+}
+
+export function formatSiteLabel(url) {
+  if (!url) return 'Ready';
+  if (isRestrictedUrl(url)) return 'Browser UI';
+  if (url.startsWith('file://')) return 'Local file';
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') || 'Webpage';
+  } catch {
+    return 'Webpage';
+  }
+}
+
+export async function getActiveTab() {
+  const api = globalThis.browser ?? globalThis.chrome;
+  if (!api?.tabs?.query) return null;
+  try {
+    const tabs = await api.tabs.query({ active: true, currentWindow: true });
+    return tabs?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getPageStatus(tabId) {
+  const api = globalThis.browser ?? globalThis.chrome;
+  if (!tabId || !api?.tabs?.sendMessage) return null;
+  try {
+    return await api.tabs.sendMessage(tabId, { type: 'GET_PAGE_STATUS' });
+  } catch {
+    return null;
+  }
+}
+
+export async function notifyActiveTab(settings, { beforeInject } = {}) {
+  const api = globalThis.browser ?? globalThis.chrome;
+  const tab = await getActiveTab();
+  if (!tab?.id || isRestrictedUrl(tab.url)) return;
+  try {
+    await api.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings });
+  } catch {
+    if (api.scripting?.executeScript) {
+      if (beforeInject) {
+        await beforeInject();
+      }
+      await api.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        files: ['src/content/early.js', 'src/content/engine.js'],
+      }).catch(() => {});
+    }
+  }
+}
+
+export function createThemeButton(theme) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'theme-card';
+  button.dataset.themeId = theme.id;
+  button.title = theme.name;
+  button.setAttribute('aria-pressed', 'false');
+
+  const pill = document.createElement('span');
+  pill.className = 'swatch-pill';
+  pill.setAttribute('aria-hidden', 'true');
+
+  const leftHalf = document.createElement('span');
+  leftHalf.className = 'swatch-half';
+  leftHalf.style.backgroundColor = theme.bg;
+
+  const rightHalf = document.createElement('span');
+  rightHalf.className = 'swatch-half';
+  rightHalf.style.backgroundColor = theme.accent;
+
+  pill.append(leftHalf, rightHalf);
+
+  const label = document.createElement('span');
+  label.className = 'theme-name';
+  label.textContent = SHORT_NAMES[theme.id] ?? theme.name;
+
+  button.append(pill, label);
+  return button;
+}
+
+export function applyPopupTheme(theme) {
+  const root = document.documentElement.style;
+  root.setProperty('--ui-bg', theme.bg);
+  root.setProperty('--ui-surface', theme.surface);
+  root.setProperty('--ui-surface-alt', theme.surfaceAlt);
+  root.setProperty('--ui-border', theme.border);
+  root.setProperty('--ui-text', theme.text);
+  root.setProperty('--ui-text-muted', theme.textMuted);
+  root.setProperty('--ui-accent', theme.accent);
+  root.setProperty('--ui-link', theme.link);
+  root.setProperty('--ui-code-bg', theme.codeBg);
+}

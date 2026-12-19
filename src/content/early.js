@@ -22,14 +22,15 @@ function applyEarlySettings(settings) {
   if (globalThis.__midnightEngineOwned || globalThis.__midnightEngineDocs?.has(document)) return;
 
   const root = document.documentElement;
-  if (!root || existing || document.getElementById(ENGINE_STYLE_ID) || !isTopFrame()) return;
+  if (!root || existing || document.getElementById(ENGINE_STYLE_ID)) return;
+  if (!isTopFrame() && globalThis.location?.protocol === 'about:') return;
 
   const theme = getTheme(settings.themeId);
   const style = document.createElement('style');
   style.id = EARLY_STYLE_ID;
   style.textContent = [
     `:root {\ncolor-scheme: dark !important;\n${themeToCssVars(theme, settings)}\n}`,
-    'html, body { background-color: var(--midnight-bg) !important; color: var(--midnight-text) !important; }',
+    'html:not([data-midnight-transparent-frame="1"]), html:not([data-midnight-transparent-frame="1"]) body { background-color: var(--midnight-bg) !important; color: var(--midnight-text) !important; }',
   ].join('\n');
 
   root.appendChild(style);

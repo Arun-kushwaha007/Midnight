@@ -101,6 +101,23 @@ export function isSiteInList(list) {
   return frameHosts.some((host) => normalizedList.has(host));
 }
 
+function withMidnightStylesDisabled(doc, fn) {
+  const earlyStyle = doc?.getElementById?.(EARLY_STYLE_ID);
+  const engineStyle = doc?.getElementById?.(ENGINE_STYLE_ID);
+  const prevEarlyDisabled = earlyStyle?.disabled ?? false;
+  const prevEngineDisabled = engineStyle?.disabled ?? false;
+
+  if (earlyStyle) earlyStyle.disabled = true;
+  if (engineStyle) engineStyle.disabled = true;
+
+  try {
+    return fn();
+  } finally {
+    if (earlyStyle) earlyStyle.disabled = prevEarlyDisabled;
+    if (engineStyle) engineStyle.disabled = prevEngineDisabled;
+  }
+}
+
 /**
  * Inspect html/body computed backgrounds and color-scheme to detect pages that are already dark.
  * Temporarily disables Midnight's injected styles so they do not affect the measurement.
@@ -114,15 +131,7 @@ export function detectAlreadyDark() {
   const win = doc.defaultView ?? globalThis;
   if (typeof win.getComputedStyle !== 'function') return false;
 
-  const earlyStyle = doc.getElementById(EARLY_STYLE_ID);
-  const engineStyle = doc.getElementById(ENGINE_STYLE_ID);
-  const prevEarlyDisabled = earlyStyle?.disabled ?? false;
-  const prevEngineDisabled = engineStyle?.disabled ?? false;
-
-  if (earlyStyle) earlyStyle.disabled = true;
-  if (engineStyle) engineStyle.disabled = true;
-
-  try {
+  return withMidnightStylesDisabled(doc, () => {
     const htmlStyle = win.getComputedStyle(root);
     const bodyStyle = doc.body ? win.getComputedStyle(doc.body) : null;
 
@@ -163,10 +172,7 @@ export function detectAlreadyDark() {
     }
 
     return false;
-  } finally {
-    if (earlyStyle) earlyStyle.disabled = prevEarlyDisabled;
-    if (engineStyle) engineStyle.disabled = prevEngineDisabled;
-  }
+  });
 }
 
 /**
@@ -182,16 +188,18 @@ export function isTransparentChildFrame() {
   const win = doc.defaultView ?? globalThis;
   if (typeof win.getComputedStyle !== 'function') return false;
 
-  const htmlStyle = win.getComputedStyle(root);
-  const bodyStyle = doc.body ? win.getComputedStyle(doc.body) : null;
-  const htmlBg = htmlStyle ? parseColor(htmlStyle.backgroundColor) : null;
-  const bodyBg = bodyStyle ? parseColor(bodyStyle.backgroundColor) : null;
-  const hasSolidBg = Boolean((htmlBg && htmlBg.a >= 0.05) || (bodyBg && bodyBg.a >= 0.05));
-  const hasGrad =
-    (htmlStyle?.backgroundImage && htmlStyle.backgroundImage !== 'none') ||
-    (bodyStyle?.backgroundImage && bodyStyle.backgroundImage !== 'none');
+  return withMidnightStylesDisabled(doc, () => {
+    const htmlStyle = win.getComputedStyle(root);
+    const bodyStyle = doc.body ? win.getComputedStyle(doc.body) : null;
+    const htmlBg = htmlStyle ? parseColor(htmlStyle.backgroundColor) : null;
+    const bodyBg = bodyStyle ? parseColor(bodyStyle.backgroundColor) : null;
+    const hasSolidBg = Boolean((htmlBg && htmlBg.a >= 0.05) || (bodyBg && bodyBg.a >= 0.05));
+    const hasGrad =
+      (htmlStyle?.backgroundImage && htmlStyle.backgroundImage !== 'none') ||
+      (bodyStyle?.backgroundImage && bodyStyle.backgroundImage !== 'none');
 
-  return !hasSolidBg && !hasGrad;
+    return !hasSolidBg && !hasGrad;
+  });
 }
 
 /**

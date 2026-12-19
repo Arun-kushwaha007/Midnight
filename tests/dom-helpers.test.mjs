@@ -375,7 +375,7 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     delete globalThis.location;
   });
 
-  it('normalizes www. and file:// in isSiteInList and detects transparent child iframes', () => {
+  it('normalizes www. and file:// in isSiteInList and detects transparent child iframes', async () => {
     globalThis.window = globalThis;
     globalThis.top = globalThis;
     globalThis.location = { protocol: 'https:', hostname: 'www.example.com' };
@@ -386,15 +386,39 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
 
     const frameWin = {};
     globalThis.window = frameWin;
+    globalThis.location = { protocol: 'https:', hostname: 'embed.example.com' };
+    const earlyStyle = { disabled: false };
     globalThis.document = {
       documentElement: { _computed: { backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none' } },
       body: { _computed: { backgroundColor: 'transparent', backgroundImage: 'none' } },
       defaultView: { getComputedStyle: (el) => el._computed },
+      getElementById: (id) => (id === 'midnight-early-style' ? earlyStyle : null),
     };
     assert.equal(isTransparentChildFrame(), true);
+    assert.equal(earlyStyle.disabled, false);
 
     globalThis.document.body._computed.backgroundColor = 'rgb(255, 255, 255)';
     assert.equal(isTransparentChildFrame(), false);
+
+    // Opaque child iframes still receive early anti-flash style.
+    const iframeById = new Map();
+    const iframeHtml = createMockElement('html');
+    iframeHtml.appendChild = (node) => { if (node.id) iframeById.set(node.id, node); };
+    let iframeMsgHandler = null;
+    globalThis.document = {
+      documentElement: iframeHtml,
+      getElementById: (id) => iframeById.get(id) ?? null,
+      createElement: (tag) => createMockElement(tag),
+    };
+    globalThis.chrome = {
+      runtime: { onMessage: { addListener: (fn) => { iframeMsgHandler = fn; } } },
+      storage: { local: { get: async (d) => ({ ...d, enabled: false }) } },
+    };
+    await import(`../src/content/early.js?iframe=${Date.now()}`);
+    iframeMsgHandler({ type: 'SETTINGS_UPDATED', settings: { enabled: true, themeId: 'dracula', disabledSites: [] } });
+    assert.ok(iframeById.get('midnight-early-style'));
+
+    delete globalThis.chrome;
     delete globalThis.location;
   });
 

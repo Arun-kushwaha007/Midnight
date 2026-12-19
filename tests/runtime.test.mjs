@@ -13,9 +13,10 @@ import {
 import {
   playAnimeChime,
   playCompanionAudio,
+  speakJapanese,
   stopCompanionAudio,
 } from '../src/utils/audio.js';
-import { clampHostPosition } from '../src/content/companion.js';
+import { clampHostPosition, syncAnimeBuddy, removeAnimeBuddy } from '../src/content/companion.js';
 
 describe('Popup helpers & accessibility', () => {
   it('detects extended restricted URLs and normalizes site keys', () => {
@@ -143,13 +144,101 @@ describe('Audio & companion viewport clamping', () => {
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(speechSpoken, 0);
 
+    // Stopping when no extension speech utterance is active must NOT cancel unrelated page speech.
     stopCompanionAudio();
-    assert.ok(speechCancelled >= 1);
+    assert.equal(speechCancelled, 0);
+
+    // Speaking via extension utterance and then stopping MUST cancel only our active utterance.
+    speakJapanese('ミクだよ！');
+    assert.equal(speechSpoken, 1);
+    stopCompanionAudio();
+    assert.equal(speechCancelled, 1);
 
     delete globalThis.AudioContext;
     delete globalThis.speechSynthesis;
     delete globalThis.SpeechSynthesisUtterance;
     delete globalThis.Audio;
+  });
+
+  it('uses closed shadow root and refreshes voice setting on existing companion host', () => {
+    let shadowMode = '';
+    let spokenCount = 0;
+    let pointerHandlers = {};
+    const byId = new Map();
+
+    const makeMockNode = (tag) => {
+      const children = [];
+      const listeners = new Map();
+      const node = {
+        tagName: tag.toUpperCase(),
+        id: '',
+        dataset: {},
+        classList: { add() {}, remove() {}, toggle() {} },
+        style: { setProperty() {} },
+        setAttribute() {},
+        appendChild: (c) => { children.push(c); return c; },
+        addEventListener: (ev, fn) => {
+          listeners.set(ev, fn);
+          if (tag === 'button') pointerHandlers[ev] = fn;
+        },
+        replaceChildren: () => {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ left: 100, top: 100, right: 168, bottom: 168, width: 68, height: 68 }),
+        remove: () => byId.delete(node.id),
+      };
+      return node;
+    };
+
+    const shadowRoot = makeMockNode('shadow');
+    globalThis.window = globalThis;
+    globalThis.top = globalThis;
+    globalThis.document = {
+      body: { appendChild: (n) => { if (n.id) byId.set(n.id, n); } },
+      getElementById: (id) => byId.get(id) ?? null,
+      createElement: (tag) => {
+        const node = makeMockNode(tag);
+        if (tag === 'div') {
+          node.attachShadow = ({ mode }) => {
+            shadowMode = mode;
+            return shadowRoot;
+          };
+        }
+        return node;
+      },
+    };
+    globalThis.speechSynthesis = {
+      getVoices: () => [],
+      cancel: () => {},
+      speak: () => { spokenCount += 1; },
+    };
+    globalThis.SpeechSynthesisUtterance = class {
+      constructor(t) { this.text = t; }
+    };
+
+    const theme = getTheme('dracula');
+    syncAnimeBuddy(true, theme, { companionEnabled: true, companionId: 'miku', companionVoice: true });
+    assert.equal(shadowMode, 'closed');
+    const savedKeydown = pointerHandlers.keydown;
+    assert.equal(typeof savedKeydown, 'function');
+
+    // Toggle voice off without changing buddyKey fields: existing button must respect updated voice=false.
+    pointerHandlers = {};
+    syncAnimeBuddy(true, theme, { companionEnabled: true, companionId: 'miku', companionVoice: false });
+    assert.equal(Object.keys(pointerHandlers).length, 0);
+
+    savedKeydown({ key: 'Enter', preventDefault() {} });
+    assert.equal(spokenCount, 0);
+
+    // Re-enable voice on the same mounted host and verify Enter speaks immediately.
+    syncAnimeBuddy(true, theme, { companionEnabled: true, companionId: 'miku', companionVoice: true });
+    savedKeydown({ key: 'Enter', preventDefault() {} });
+    assert.equal(spokenCount, 1);
+
+    removeAnimeBuddy();
+    delete globalThis.speechSynthesis;
+    delete globalThis.SpeechSynthesisUtterance;
+    delete globalThis.document;
   });
 
   it('clamps 96px companion drag coordinates strictly inside viewport bounds', () => {

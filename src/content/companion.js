@@ -192,6 +192,7 @@ let buddyDismissed = false;
 let buddyBubbleTimer = null;
 let quoteIndex = 0;
 let resizeHandler = null;
+let activeBuddyContext = null;
 
 /**
  * Reset companion dismissed state (used on full engine teardown).
@@ -238,6 +239,7 @@ export function removeAnimeBuddy() {
     globalThis.window?.removeEventListener?.('resize', resizeHandler);
     resizeHandler = null;
   }
+  activeBuddyContext = null;
   stopCompanionAudio();
   document.getElementById(BUDDY_ID)?.remove();
 }
@@ -324,7 +326,14 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   let host = document.getElementById(BUDDY_ID);
   const buddySize = Number(settings?.companionSize) || 68;
   const buddyKey = `${buddy.id}-${settings?.companionPosition}-${buddySize}`;
-  if (host?.dataset.buddyKey === buddyKey) return;
+  if (host?.dataset.buddyKey === buddyKey) {
+    if (activeBuddyContext) {
+      activeBuddyContext.buddy = buddy;
+      activeBuddyContext.theme = theme;
+      activeBuddyContext.settings = settings;
+    }
+    return;
+  }
   removeAnimeBuddy();
 
   host = document.createElement('div');
@@ -336,8 +345,9 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   host.style.setProperty('--midnight-buddy-size', `${buddySize}px`);
 
   const shadowRoot = typeof host.attachShadow === 'function'
-    ? host.attachShadow({ mode: 'open' })
+    ? host.attachShadow({ mode: 'closed' })
     : host;
+  activeBuddyContext = { host, shadowRoot, buddy, theme, settings };
 
   const styleEl = document.createElement('style');
   styleEl.textContent = COMPANION_CSS;
@@ -406,7 +416,8 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     isDragging = false;
     btn.releasePointerCapture?.(e.pointerId);
     if (!hasMoved) {
-      triggerBuddyInteraction(host, shadowRoot, buddy, theme, settings);
+      const ctx = activeBuddyContext ?? { host, shadowRoot, buddy, theme, settings };
+      triggerBuddyInteraction(ctx.host, ctx.shadowRoot, ctx.buddy, ctx.theme, ctx.settings);
     }
   });
 
@@ -419,7 +430,8 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   btn.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      triggerBuddyInteraction(host, shadowRoot, buddy, theme, settings);
+      const ctx = activeBuddyContext ?? { host, shadowRoot, buddy, theme, settings };
+      triggerBuddyInteraction(ctx.host, ctx.shadowRoot, ctx.buddy, ctx.theme, ctx.settings);
     }
   });
 

@@ -27,6 +27,7 @@ const CHIME_FREQS = {
 
 let activeAudio = null;
 let sharedAudioCtx = null;
+let activeUtterance = null;
 
 // Warm up Chromium's asynchronous voice list early when available.
 try {
@@ -35,8 +36,18 @@ try {
   // Ignore if speechSynthesis is restricted.
 }
 
+function cancelActiveUtterance() {
+  if (!activeUtterance) return;
+  activeUtterance = null;
+  try {
+    globalThis.speechSynthesis?.cancel?.();
+  } catch {
+    // Ignore speechSynthesis errors.
+  }
+}
+
 /**
- * Stop any currently playing companion audio clip or speech synthesis.
+ * Stop any currently playing companion audio clip or extension-owned speech synthesis.
  */
 export function stopCompanionAudio() {
   if (activeAudio) {
@@ -48,11 +59,7 @@ export function stopCompanionAudio() {
     }
     activeAudio = null;
   }
-  try {
-    globalThis.speechSynthesis?.cancel?.();
-  } catch {
-    // Ignore speechSynthesis errors.
-  }
+  cancelActiveUtterance();
 }
 
 /**
@@ -109,12 +116,18 @@ export function speakJapanese(text, pitch = 1.3) {
   try {
     if (!globalThis.speechSynthesis) return;
 
-    globalThis.speechSynthesis.cancel();
+    cancelActiveUtterance();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ja-JP';
     utterance.pitch = Math.max(0.7, Math.min(2, pitch));
     utterance.rate = 1.05;
     utterance.volume = 0.85;
+
+    const clearUtterance = () => {
+      if (activeUtterance === utterance) activeUtterance = null;
+    };
+    utterance.onend = clearUtterance;
+    utterance.onerror = clearUtterance;
 
     const voices = globalThis.speechSynthesis.getVoices();
     const jaVoice = voices.find((v) => v.lang === 'ja-JP' || v.lang.startsWith('ja'));
@@ -122,8 +135,10 @@ export function speakJapanese(text, pitch = 1.3) {
       utterance.voice = jaVoice;
     }
 
+    activeUtterance = utterance;
     globalThis.speechSynthesis.speak(utterance);
   } catch {
+    activeUtterance = null;
     // Speech synthesis unavailable or voice not ready; fail gracefully.
   }
 }

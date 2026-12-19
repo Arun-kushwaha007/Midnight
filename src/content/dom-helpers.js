@@ -25,6 +25,7 @@ export const MIDNIGHT_ATTRS = [
   'data-midnight-orig-color',
   'data-midnight-orig-color-priority',
   'data-midnight-boosted-color',
+  'data-midnight-transparent-frame',
 ];
 
 const ALREADY_DARK_LUMINANCE = 0.18;
@@ -42,16 +43,30 @@ export function isTopFrame() {
 }
 
 /**
+ * Strip an optional leading `www.` prefix from a hostname.
+ * @param {string} host
+ * @returns {string}
+ */
+export function normalizeDomain(host) {
+  return typeof host === 'string' ? host.trim().toLowerCase().replace(/^www\./, '') : '';
+}
+
+/**
  * Collect relevant hostnames for the current frame (and top/ancestor frame when in an iframe).
+ * Includes `'file://'` for local file documents so per-site toggles work on local files.
  * @returns {string[]}
  */
 export function getFrameHostnames() {
   const hosts = new Set();
-  const selfHost = globalThis.location?.hostname;
+  if (globalThis.location?.protocol === 'file:') {
+    hosts.add('file://');
+  }
+  const selfHost = normalizeDomain(globalThis.location?.hostname);
   if (selfHost) hosts.add(selfHost);
 
   try {
-    const topHost = globalThis.top?.location?.hostname;
+    if (globalThis.top?.location?.protocol === 'file:') hosts.add('file://');
+    const topHost = normalizeDomain(globalThis.top?.location?.hostname);
     if (topHost) hosts.add(topHost);
   } catch {
     // Cross-origin top frame: fall back to ancestorOrigins / referrer below.
@@ -60,10 +75,10 @@ export function getFrameHostnames() {
   try {
     const origin = globalThis.location?.ancestorOrigins?.[0];
     if (origin) {
-      const host = new URL(origin).hostname;
+      const host = normalizeDomain(new URL(origin).hostname);
       if (host) hosts.add(host);
     } else if (!isTopFrame() && globalThis.document?.referrer) {
-      const host = new URL(globalThis.document.referrer).hostname;
+      const host = normalizeDomain(new URL(globalThis.document.referrer).hostname);
       if (host) hosts.add(host);
     }
   } catch {
@@ -74,13 +89,16 @@ export function getFrameHostnames() {
 }
 
 /**
- * Check whether any hostname for the current frame appears in a domain list.
+ * Check whether any hostname for the current frame appears in a domain list (ignoring `www.`).
  * @param {string[] | undefined} list
  * @returns {boolean}
  */
 export function isSiteInList(list) {
   if (!Array.isArray(list) || list.length === 0) return false;
-  return getFrameHostnames().some((host) => list.includes(host));
+  const frameHosts = getFrameHostnames();
+  if (frameHosts.length === 0) return false;
+  const normalizedList = new Set(list.map((item) => (item === 'file://' ? 'file://' : normalizeDomain(item))).filter(Boolean));
+  return frameHosts.some((host) => normalizedList.has(host));
 }
 
 /**
@@ -122,11 +140,58 @@ export function detectAlreadyDark() {
     }
 
     const colorScheme = (bodyStyle?.colorScheme || htmlStyle?.colorScheme || '').trim().toLowerCase();
-    return colorScheme === 'dark' || colorScheme === 'only dark';
+    if (colorScheme === 'dark' || colorScheme === 'only dark') {
+      return true;
+    }
+
+    if (!isTopFrame()) {
+      try {
+        const parentDoc = globalThis.parent?.document;
+        const parentRoot = parentDoc?.documentElement;
+        if (parentDoc && parentRoot && !parentDoc.getElementById(ENGINE_STYLE_ID)) {
+          const pWin = parentDoc.defaultView ?? globalThis.parent;
+          const pBodyBg = parentDoc.body ? parseColor(pWin?.getComputedStyle?.(parentDoc.body)?.backgroundColor) : null;
+          const pHtmlBg = parseColor(pWin?.getComputedStyle?.(parentRoot)?.backgroundColor);
+          const pEff = pBodyBg && pBodyBg.a >= 0.25 ? pBodyBg : pHtmlBg && pHtmlBg.a >= 0.25 ? pHtmlBg : null;
+          if (pEff && getRelativeLuminance(pEff) < ALREADY_DARK_LUMINANCE) {
+            return true;
+          }
+        }
+      } catch {
+        // Cross-origin parent iframe; skip parent check.
+      }
+    }
+
+    return false;
   } finally {
     if (earlyStyle) earlyStyle.disabled = prevEarlyDisabled;
     if (engineStyle) engineStyle.disabled = prevEngineDisabled;
   }
+}
+
+/**
+ * Detect whether a child iframe document has a transparent root canvas (no background on html/body),
+ * so Midnight does not turn transparent embedded overlays into opaque dark boxes.
+ * @returns {boolean}
+ */
+export function isTransparentChildFrame() {
+  if (isTopFrame()) return false;
+  const doc = globalThis.document;
+  const root = doc?.documentElement;
+  if (!root) return false;
+  const win = doc.defaultView ?? globalThis;
+  if (typeof win.getComputedStyle !== 'function') return false;
+
+  const htmlStyle = win.getComputedStyle(root);
+  const bodyStyle = doc.body ? win.getComputedStyle(doc.body) : null;
+  const htmlBg = htmlStyle ? parseColor(htmlStyle.backgroundColor) : null;
+  const bodyBg = bodyStyle ? parseColor(bodyStyle.backgroundColor) : null;
+  const hasSolidBg = Boolean((htmlBg && htmlBg.a >= 0.05) || (bodyBg && bodyBg.a >= 0.05));
+  const hasGrad =
+    (htmlStyle?.backgroundImage && htmlStyle.backgroundImage !== 'none') ||
+    (bodyStyle?.backgroundImage && bodyStyle.backgroundImage !== 'none');
+
+  return !hasSolidBg && !hasGrad;
 }
 
 /**
@@ -248,6 +313,7 @@ export function cleanupRoot(root, selfStyleTargets) {
   const styleEl = root.getElementById?.(ENGINE_STYLE_ID) ?? root.querySelector?.(`#${ENGINE_STYLE_ID}`);
   styleEl?.remove();
 
+  root.documentElement?.removeAttribute?.('data-midnight-transparent-frame');
   if (typeof root.querySelectorAll !== 'function') return;
   for (const el of root.querySelectorAll('[data-midnight-orig-color]')) {
     restoreElementOrigColor(el, selfStyleTargets);
@@ -309,9 +375,9 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
 
   // Restore any Midnight color/attribute overrides before measuring so dynamic site style changes are seen accurately.
   restoreElementOrigColor(el, selfStyleTargets, true);
-  el.removeAttribute('data-midnight-bg');
-  el.removeAttribute('data-midnight-gradient');
-  el.removeAttribute('data-midnight-text');
+  if (el.hasAttribute('data-midnight-bg')) el.removeAttribute('data-midnight-bg');
+  if (el.hasAttribute('data-midnight-gradient')) el.removeAttribute('data-midnight-gradient');
+  if (el.hasAttribute('data-midnight-text')) el.removeAttribute('data-midnight-text');
 
   const style = win.getComputedStyle(el);
   if (!style) return;
@@ -334,10 +400,6 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     );
     el.setAttribute('data-midnight-bg', hasSurfaceAncestor ? 'surfaceAlt' : 'surface');
     if (lightGrad) el.setAttribute('data-midnight-gradient', '1');
-    else el.removeAttribute('data-midnight-gradient');
-  } else {
-    el.removeAttribute('data-midnight-bg');
-    el.removeAttribute('data-midnight-gradient');
   }
 
   const fg = parseColor(style.color);

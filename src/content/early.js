@@ -1,21 +1,28 @@
 import { getTheme, themeToCssVars } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
-import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList } from './dom-helpers.js';
+import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList, isTopFrame } from './dom-helpers.js';
 
 let version = 0;
 
 function applyEarlySettings(settings) {
   const existing = document.getElementById(EARLY_STYLE_ID);
-  if (!settings?.enabled || isSiteInList(settings.disabledSites)) {
+  const darkSkipped = Boolean(globalThis.__midnightDarkSkippedDocs?.has(document));
+  const isForced = isSiteInList(settings?.forcedSites);
+
+  if (
+    !settings?.enabled ||
+    isSiteInList(settings.disabledSites) ||
+    (darkSkipped && !isForced)
+  ) {
     existing?.remove();
     return;
   }
 
   // Once engine.js has initialized, it owns theme/already-dark/forcedSites lifecycle.
-  if (globalThis.__midnightEngineOwned) return;
+  if (globalThis.__midnightEngineOwned || globalThis.__midnightEngineDocs?.has(document)) return;
 
   const root = document.documentElement;
-  if (!root || existing || document.getElementById(ENGINE_STYLE_ID)) return;
+  if (!root || existing || document.getElementById(ENGINE_STYLE_ID) || !isTopFrame()) return;
 
   const theme = getTheme(settings.themeId);
   const style = document.createElement('style');

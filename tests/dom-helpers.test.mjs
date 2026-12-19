@@ -4,6 +4,8 @@ import { getTheme } from '../src/themes.js';
 import {
   FILTER_OVERLAY_ID,
   detectAlreadyDark,
+  isTransparentChildFrame,
+  isSiteInList,
   syncFilterOverlay,
   classifyElement,
   restoreElementOrigColor,
@@ -367,6 +369,77 @@ describe('dom-helpers fixes for Issues #5, #6, #8', () => {
     assert.ok(typeof earlyMsgHandler === 'function');
 
     earlyMsgHandler({ type: 'SETTINGS_UPDATED', settings: { enabled: true, themeId: 'dracula', disabledSites: [] } });
+    assert.equal(byId.get('midnight-early-style'), undefined);
+
+    delete globalThis.chrome;
+    delete globalThis.location;
+  });
+
+  it('normalizes www. and file:// in isSiteInList and detects transparent child iframes', () => {
+    globalThis.window = globalThis;
+    globalThis.top = globalThis;
+    globalThis.location = { protocol: 'https:', hostname: 'www.example.com' };
+    assert.equal(isSiteInList(['example.com']), true);
+
+    globalThis.location = { protocol: 'file:', hostname: '' };
+    assert.equal(isSiteInList(['file://']), true);
+
+    const frameWin = {};
+    globalThis.window = frameWin;
+    globalThis.document = {
+      documentElement: { _computed: { backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none' } },
+      body: { _computed: { backgroundColor: 'transparent', backgroundImage: 'none' } },
+      defaultView: { getComputedStyle: (el) => el._computed },
+    };
+    assert.equal(isTransparentChildFrame(), true);
+
+    globalThis.document.body._computed.backgroundColor = 'rgb(255, 255, 255)';
+    assert.equal(isTransparentChildFrame(), false);
+    delete globalThis.location;
+  });
+
+  it('prevents early.js from re-injecting styles on an already-dark skipped page', async () => {
+    let storageListener = null;
+    const byId = new Map();
+    const html = createMockElement('html', {
+      computed: { backgroundColor: 'rgb(13, 17, 23)', colorScheme: 'dark', backgroundImage: 'none', color: 'rgb(240, 246, 252)' },
+    });
+    html.appendChild = (node) => { if (node.id) byId.set(node.id, node); };
+    html.querySelectorAll = () => [];
+    const body = createMockElement('body', {
+      computed: { backgroundColor: 'rgba(0, 0, 0, 0)', colorScheme: 'dark', backgroundImage: 'none', color: 'rgb(240, 246, 252)' },
+    });
+    const doc = {
+      documentElement: html,
+      body,
+      head: { appendChild: (node) => { if (node.id) byId.set(node.id, node); } },
+      defaultView: { getComputedStyle: (el) => el._computed },
+      getElementById: (id) => byId.get(id) ?? null,
+      createElement: (tag) => {
+        const node = createMockElement(tag);
+        node.remove = () => byId.delete(node.id);
+        return node;
+      },
+      querySelectorAll: () => [],
+    };
+    globalThis.window = globalThis;
+    globalThis.top = globalThis;
+    globalThis.location = { protocol: 'https:', hostname: 'github.com' };
+    globalThis.document = doc;
+    globalThis.chrome = {
+      runtime: { onMessage: { addListener: () => {} } },
+      storage: {
+        onChanged: { addListener: (fn) => { storageListener = fn; } },
+        local: { get: async (d) => ({ ...d, enabled: true, themeId: 'dracula', companionEnabled: false }) },
+      },
+    };
+
+    await import(`../src/content/engine.js?earlyskip=${Date.now()}`);
+    await import(`../src/content/early.js?earlyskip=${Date.now()}`);
+    assert.ok(typeof storageListener === 'function');
+
+    await storageListener();
+    await new Promise((r) => setTimeout(r, 10));
     assert.equal(byId.get('midnight-early-style'), undefined);
 
     delete globalThis.chrome;

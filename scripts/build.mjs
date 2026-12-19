@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,13 +73,19 @@ function bundleToIife(entryRelPath) {
 
   let bundled = collect(path.join(ROOT, entryRelPath));
 
-  if (bundled.includes('__MIDNIGHT_ENGINE_CSS__')) {
+  if (bundled.includes('/* @midnight-css */')) {
+    const cssPath = path.join(ROOT, 'src/content/styles.css');
+    const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
+    bundled = bundled.replace("/* @midnight-css */ ''", () => cssLiteral);
+  } else if (bundled.includes('__MIDNIGHT_ENGINE_CSS__')) {
     const cssPath = path.join(ROOT, 'src/content/styles.css');
     const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
     bundled = bundled.replaceAll('__MIDNIGHT_ENGINE_CSS__', () => cssLiteral);
   }
 
-  return `(() => {\n'use strict';\n${bundled}\n})();\n`;
+  const output = `(() => {\n'use strict';\n${bundled}\n})();\n`;
+  new vm.Script(output, { filename: entryRelPath });
+  return output;
 }
 
 /**
@@ -89,8 +96,16 @@ function bundleToIife(entryRelPath) {
  */
 function createManifest(commonManifest, target) {
   if (target === 'chrome') {
+    const war = Array.isArray(commonManifest.web_accessible_resources)
+      ? commonManifest.web_accessible_resources.map((entry) => ({
+          ...entry,
+          use_dynamic_url: true,
+        }))
+      : undefined;
+
     return {
       ...commonManifest,
+      ...(war ? { web_accessible_resources: war } : {}),
       background: {
         service_worker: 'src/background.js',
       },

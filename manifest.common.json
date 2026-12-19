@@ -55,7 +55,6 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "src/assets/*",
         "src/assets/waifus/*",
         "src/assets/audio/*"
       ],

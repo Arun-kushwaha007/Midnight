@@ -473,7 +473,7 @@ body.is-enabled .preview-code { background-color: var(--ui-code-bg); color: var(
 .select-companion {
   width: 100%; height: 26px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--ui-border);
   background-color: var(--ui-bg); color: var(--ui-text); font-family: inherit; font-size: 11px; font-weight: 600;
-  cursor: pointer; outline: none;
+  cursor: pointer;
 }
 .position-pills { display: flex; gap: 4px; }
 .position-pill {

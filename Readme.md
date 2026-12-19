@@ -21,8 +21,8 @@ Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension f
 
 ## ✨ Features
 
-- **29 Curated Palettes across 4 Categories**:
-  - **Coder (7)**: *Dracula*, *Nord*, *Tokyo Night*, *Gruvbox Dark*, *One Dark*, *Catppuccin Mocha*, *Solarized Dark*
+- **32 Curated Palettes across 4 Categories**:
+  - **Coder (10)**: *Dracula*, *Nord*, *Tokyo Night*, *Gruvbox Dark*, *One Dark*, *Catppuccin Mocha*, *Solarized Dark*, *Rosé Pine*, *Omni*, *Everforest*
   - **Anime (14)**: *Demon Slayer*, *Jujutsu Kaisen*, *Spy × Family*, *Chainsaw Man*, *Studio Ghibli*, *Re:Zero Rem*, *Zero Two*, *Megumin*, *Dragon Maid Kanna*, *Bunny Senpai Mai*, *Hatsune Miku*, *Evangelion Rei*, *SAO Asuna*, *Kill la Kill Ryuko*
   - **Cute (4)**: *Sakura Milk*, *Matcha Night*, *Berry Choco*, *Sleepy Cloud*
   - **Cinema (4)**: *The Matrix*, *Blade Runner*, *Arrakis*, *Gotham Noir*

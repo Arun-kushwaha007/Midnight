@@ -26,9 +26,37 @@ const CHIME_FREQS = {
 };
 
 let activeAudio = null;
+let sharedAudioCtx = null;
+
+// Warm up Chromium's asynchronous voice list early when available.
+try {
+  globalThis.speechSynthesis?.getVoices?.();
+} catch {
+  // Ignore if speechSynthesis is restricted.
+}
 
 /**
- * Play a cute synthesized anime chime via Web Audio API.
+ * Stop any currently playing companion audio clip or speech synthesis.
+ */
+export function stopCompanionAudio() {
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    } catch {
+      // Ignore pause errors.
+    }
+    activeAudio = null;
+  }
+  try {
+    globalThis.speechSynthesis?.cancel?.();
+  } catch {
+    // Ignore speechSynthesis errors.
+  }
+}
+
+/**
+ * Play a cute synthesized anime chime via a reused Web Audio API context.
  * @param {string} buddyId
  */
 export function playAnimeChime(buddyId) {
@@ -36,7 +64,14 @@ export function playAnimeChime(buddyId) {
     const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AudioContextClass) return;
 
-    const ctx = new AudioContextClass();
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioContextClass();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume?.().catch(() => {});
+    }
+
+    const ctx = sharedAudioCtx;
     const now = ctx.currentTime;
     const toneType = ['jjk', 'killlakill', 'megumin'].includes(buddyId)
       ? 'power'
@@ -111,17 +146,8 @@ function fallbackSpeech(buddy, quoteIndex) {
  * @param {boolean} voiceEnabled
  */
 export function playCompanionAudio(buddy, quoteIndex = 0, voiceEnabled = true) {
+  stopCompanionAudio();
   if (!voiceEnabled || !buddy) return;
-
-  if (activeAudio) {
-    try {
-      activeAudio.pause();
-      activeAudio.currentTime = 0;
-    } catch {
-      // Ignore pause errors
-    }
-    activeAudio = null;
-  }
 
   const audioList = buddy.audioList?.length
     ? buddy.audioList
@@ -140,7 +166,10 @@ export function playCompanionAudio(buddy, quoteIndex = 0, voiceEnabled = true) {
       });
       const playPromise = audio.play();
       if (playPromise !== undefined) {
-        playPromise.catch(() => fallbackSpeech(buddy, quoteIndex));
+        playPromise.catch((err) => {
+          if (err?.name === 'AbortError' || activeAudio !== audio) return;
+          fallbackSpeech(buddy, quoteIndex);
+        });
       }
       return;
     } catch {

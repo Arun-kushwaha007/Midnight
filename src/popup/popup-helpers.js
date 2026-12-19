@@ -1,14 +1,26 @@
+import { boostContrastForDarkBg } from '../utils/color.js';
+
 const RESTRICTED_PREFIXES = [
   'chrome://',
   'about:',
   'edge://',
   'chrome-extension://',
   'moz-extension://',
+  'view-source:',
+  'devtools://',
+  'brave://',
+  'arc://',
+  'vivaldi://',
+  'opera://',
+  'https://chromewebstore.google.com',
+  'https://chrome.google.com/webstore',
+  'https://addons.mozilla.org',
 ];
 
 export const SHORT_NAMES = {
   dracula: 'Dracula', nord: 'Nord', tokyonight: 'Tokyo', gruvbox: 'Gruvbox',
   onedark: 'One Dark', catppuccin: 'Mocha', solarized: 'Solarized',
+  rosepine: 'Rosé Pine', omni: 'Omni', everforest: 'Everforest',
   demonslayer: 'Demon Slayer', jjk: 'JJK', spyxfamily: 'Spy×Family',
   chainsawman: 'Chainsaw', ghibli: 'Ghibli', rezero: 'Re:Zero',
   zerotwo: 'Zero Two', megumin: 'Megumin', dragonmaid: 'Dragon Maid',
@@ -20,6 +32,32 @@ export const SHORT_NAMES = {
 
 export function isRestrictedUrl(url) {
   return typeof url === 'string' && RESTRICTED_PREFIXES.some((prefix) => url.startsWith(prefix));
+}
+
+export function getSiteKey(url) {
+  if (typeof url !== 'string' || !url || isRestrictedUrl(url)) return '';
+  if (url.startsWith('file://')) return 'file://';
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+export function isHostInList(list, siteKey) {
+  if (!siteKey || !Array.isArray(list)) return false;
+  const normalizedTarget = siteKey === 'file://' ? 'file://' : siteKey.toLowerCase().replace(/^www\./, '');
+  return list.some(
+    (entry) => (entry === 'file://' ? 'file://' : String(entry).toLowerCase().replace(/^www\./, '')) === normalizedTarget
+  );
+}
+
+export function removeHostFromList(list, siteKey) {
+  if (!Array.isArray(list)) return [];
+  const normalizedTarget = siteKey === 'file://' ? 'file://' : siteKey.toLowerCase().replace(/^www\./, '');
+  return list.filter(
+    (entry) => (entry === 'file://' ? 'file://' : String(entry).toLowerCase().replace(/^www\./, '')) !== normalizedTarget
+  );
 }
 
 export function formatSiteLabel(url) {
@@ -105,12 +143,13 @@ export function createThemeButton(theme) {
 
 export function applyPopupTheme(theme) {
   const root = document.documentElement.style;
+  const accessibleMuted = boostContrastForDarkBg(theme.textMuted, theme.surface, 4.5) ?? theme.textMuted;
   root.setProperty('--ui-bg', theme.bg);
   root.setProperty('--ui-surface', theme.surface);
   root.setProperty('--ui-surface-alt', theme.surfaceAlt);
   root.setProperty('--ui-border', theme.border);
   root.setProperty('--ui-text', theme.text);
-  root.setProperty('--ui-text-muted', theme.textMuted);
+  root.setProperty('--ui-text-muted', accessibleMuted);
   root.setProperty('--ui-accent', theme.accent);
   root.setProperty('--ui-link', theme.link);
   root.setProperty('--ui-code-bg', theme.codeBg);

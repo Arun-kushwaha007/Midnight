@@ -14,6 +14,9 @@ import {
 import {
   isRestrictedUrl,
   formatSiteLabel,
+  getSiteKey,
+  isHostInList,
+  removeHostFromList,
   getActiveTab,
   getPageStatus,
   notifyActiveTab,
@@ -61,12 +64,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const btnReset = document.getElementById('btn-reset');
   const moodButtons = document.querySelectorAll('.mood-pill');
+  const footerVersion = document.getElementById('footer-version');
+
+  const manifestVersion = (globalThis.browser ?? globalThis.chrome)?.runtime?.getManifest?.()?.version;
+  if (footerVersion && manifestVersion) {
+    footerVersion.textContent = `Midnight v${manifestVersion}`;
+  }
 
   let current = { ...DEFAULT_SETTINGS };
   let activeCategory = 'coder';
   let activeHostname = '';
   let pageStatus = null;
-  const defaultMediaHtml = previewMedia.innerHTML;
+  const defaultMediaNodes = Array.from(previewMedia.childNodes).map((n) => n.cloneNode(true));
 
   for (const opt of COMPANION_OPTIONS) {
     const el = document.createElement('option');
@@ -80,9 +89,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     tab.type = 'button';
     tab.className = 'category-tab';
     tab.role = 'tab';
+    tab.id = `tab-${cat.id}`;
     tab.dataset.category = cat.id;
     tab.textContent = cat.label;
     tab.setAttribute('aria-selected', 'false');
+    tab.setAttribute('aria-controls', 'theme-grid');
+    tab.tabIndex = -1;
     categoryTabs.appendChild(tab);
   }
 
@@ -91,6 +103,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       const isSelected = tab.dataset.category === categoryId;
       tab.classList.toggle('is-active', isSelected);
       tab.setAttribute('aria-selected', String(isSelected));
+      tab.tabIndex = isSelected ? 0 : -1;
+      if (isSelected) {
+        themeGrid.setAttribute('aria-labelledby', tab.id);
+      }
     }
   };
 
@@ -125,42 +141,58 @@ document.addEventListener('DOMContentLoaded', async () => {
   const syncPreview = (settings) => {
     const theme = getTheme(settings.themeId);
     applyPopupTheme(theme);
-    document.body.classList.toggle('is-enabled', Boolean(settings.enabled));
-    previewThemeName.textContent = theme.name;
-    previewBadge.textContent = settings.enabled ? 'ON' : 'OFF';
-    const isSiteOff = Boolean(activeHostname && settings.disabledSites?.includes(activeHostname));
+    const isSiteExcluded = Boolean(activeHostname && isHostInList(settings.disabledSites, activeHostname));
     const isPausedDark = Boolean(
       settings.enabled &&
       pageStatus?.alreadyDark &&
       activeHostname &&
-      !isSiteOff &&
-      !settings.forcedSites?.includes(activeHostname)
+      !isSiteExcluded &&
+      !isHostInList(settings.forcedSites, activeHostname)
     );
+    const isEffectiveOn = Boolean(settings.enabled && !isSiteExcluded && !isPausedDark);
+
+    document.body.classList.toggle('is-enabled', isEffectiveOn);
+    previewThemeName.textContent = theme.name;
+    previewBadge.textContent = !settings.enabled || isSiteExcluded ? 'OFF' : isPausedDark ? 'PAUSED' : 'ON';
     statusCaption.textContent = !settings.enabled
       ? 'Snoozing in daylight'
-      : isSiteOff
+      : isSiteExcluded
         ? 'Paused on this site'
         : isPausedDark
           ? 'Already dark · paused'
           : `Cozy ${theme.name} active`;
 
-    const buddy = settings.enabled && settings.companionEnabled !== false
+    const buddy = isEffectiveOn && settings.companionEnabled !== false
       ? resolveCompanion(settings.companionId, theme.id)
       : null;
 
+    const extApi = globalThis.browser ?? globalThis.chrome;
+    previewMedia.replaceChildren();
     if (buddy?.asset) {
-      const assetUrl =
-        typeof chrome !== 'undefined' && chrome.runtime?.getURL
-          ? chrome.runtime.getURL(buddy.asset)
-          : `../../${buddy.asset}`;
-      previewMedia.innerHTML = `<img src="${assetUrl}" alt="${buddy.name}" width="36" height="36" style="object-fit:contain;display:block;">`;
-    } else if (buddy?.svg) {
-      previewMedia.innerHTML = buddy.svg.replace('width="56" height="56"', 'width="36" height="36"');
+      const img = document.createElement('img');
+      img.src = extApi?.runtime?.getURL ? extApi.runtime.getURL(buddy.asset) : `../../${buddy.asset}`;
+      img.alt = buddy.name;
+      img.width = 36;
+      img.height = 36;
+      img.style.objectFit = 'contain';
+      img.style.display = 'block';
+      previewMedia.appendChild(img);
+    } else if (buddy?.svg && typeof DOMParser === 'function') {
+      const svgDoc = new DOMParser().parseFromString(buddy.svg, 'image/svg+xml');
+      const svgRoot = svgDoc?.documentElement;
+      if (svgRoot && svgRoot.tagName.toLowerCase() === 'svg') {
+        const imported = document.importNode(svgRoot, true);
+        imported.setAttribute('width', '36');
+        imported.setAttribute('height', '36');
+        previewMedia.appendChild(imported);
+      } else {
+        defaultMediaNodes.forEach((n) => previewMedia.appendChild(n.cloneNode(true)));
+      }
     } else {
-      previewMedia.innerHTML = defaultMediaHtml;
+      defaultMediaNodes.forEach((n) => previewMedia.appendChild(n.cloneNode(true)));
     }
 
-    if (settings.enabled) {
+    if (isEffectiveOn) {
       const sep = settings.sepia ?? 0;
       previewViewport.style.filter = `brightness(${settings.brightness}%) contrast(${settings.contrast}%) sepia(${sep}%)`;
       previewMedia.style.filter = `brightness(${settings.mediaDim / 100})`;
@@ -185,19 +217,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     restrictedBanner.hidden = false;
   }
 
-  try {
-    if (activeUrl && !isRestrictedUrl(activeUrl) && !activeUrl.startsWith('file://')) {
-      activeHostname = new URL(activeUrl).hostname;
-    }
-  } catch {}
+  activeHostname = getSiteKey(activeUrl);
   pageStatus = activeTab?.id && !isRestrictedUrl(activeUrl) ? await getPageStatus(activeTab.id) : null;
 
   const syncAlreadyDark = (settings) => {
-    const isExcluded = Boolean(activeHostname && settings.disabledSites?.includes(activeHostname));
-    const show = Boolean(activeHostname && pageStatus?.alreadyDark && !isExcluded);
+    const isExcluded = Boolean(activeHostname && isHostInList(settings.disabledSites, activeHostname));
+    const show = Boolean(settings.enabled && activeHostname && pageStatus?.alreadyDark && !isExcluded);
     if (alreadyDarkBanner) alreadyDarkBanner.hidden = !show;
     if (!show) return;
-    const isForced = Boolean(settings.forcedSites?.includes(activeHostname));
+    const isForced = Boolean(isHostInList(settings.forcedSites, activeHostname));
     if (alreadyDarkText) alreadyDarkText.textContent = isForced ? 'Forcing Midnight' : 'Paused on dark site';
     if (btnForceMidnight) {
       btnForceMidnight.textContent = isForced ? 'Auto-Skip' : 'Force Midnight';
@@ -211,7 +239,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     btnToggleSite.hidden = false;
-    const isExcluded = disabledSites.includes(activeHostname);
+    const isExcluded = isHostInList(disabledSites, activeHostname);
     btnToggleSite.textContent = isExcluded ? 'Site: OFF' : 'Site: ON';
     btnToggleSite.classList.toggle('is-off', isExcluded);
   };
@@ -264,30 +292,31 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   toggleEnabled.addEventListener('change', () => {
     current.enabled = toggleEnabled.checked;
+    syncAlreadyDark(current);
     syncPreview(current);
     persistSettings({ enabled: current.enabled });
   });
 
   btnToggleSite.addEventListener('click', () => {
     if (!activeHostname) return;
-    const sites = new Set(current.disabledSites ?? []);
-    if (sites.has(activeHostname)) {
-      sites.delete(activeHostname);
+    if (isHostInList(current.disabledSites, activeHostname)) {
+      current.disabledSites = removeHostFromList(current.disabledSites, activeHostname);
     } else {
-      sites.add(activeHostname);
+      current.disabledSites = [...removeHostFromList(current.disabledSites, activeHostname), activeHostname];
     }
-    current.disabledSites = [...sites];
     syncSiteToggle(current.disabledSites);
     syncAlreadyDark(current);
+    syncPreview(current);
     persistSettings({ disabledSites: current.disabledSites });
   });
 
   btnForceMidnight?.addEventListener('click', () => {
     if (!activeHostname) return;
-    const forced = new Set(current.forcedSites ?? []);
-    if (forced.has(activeHostname)) forced.delete(activeHostname);
-    else forced.add(activeHostname);
-    current.forcedSites = [...forced];
+    if (isHostInList(current.forcedSites, activeHostname)) {
+      current.forcedSites = removeHostFromList(current.forcedSites, activeHostname);
+    } else {
+      current.forcedSites = [...removeHostFromList(current.forcedSites, activeHostname), activeHostname];
+    }
     syncAlreadyDark(current);
     syncPreview(current);
     persistSettings({ forcedSites: current.forcedSites });
@@ -301,6 +330,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     activeCategory = category;
     syncCategoryTabs(activeCategory);
     renderThemeGrid(activeCategory, current.themeId);
+  });
+
+  categoryTabs.addEventListener('keydown', (event) => {
+    const tabs = Array.from(categoryTabs.querySelectorAll('.category-tab'));
+    const idx = tabs.indexOf(event.target.closest('.category-tab'));
+    if (idx === -1) return;
+
+    let nextIdx = -1;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = tabs.length - 1;
+    if (nextIdx === -1) return;
+
+    event.preventDefault();
+    const nextTab = tabs[nextIdx];
+    activeCategory = nextTab.dataset.category;
+    syncCategoryTabs(activeCategory);
+    renderThemeGrid(activeCategory, current.themeId);
+    nextTab.focus();
   });
 
   themeGrid.addEventListener('click', (event) => {

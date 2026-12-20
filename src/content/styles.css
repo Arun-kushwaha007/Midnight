@@ -50,6 +50,14 @@ textarea::placeholder {
   background-image: none !important;
 }
 
+[data-midnight-text="primary"] {
+  color: var(--midnight-text) !important;
+}
+
+[data-midnight-text="muted"] {
+  color: var(--midnight-text-muted) !important;
+}
+
 /* Keep hover feedback on controls whose background Midnight overrides. */
 :is(a, button, summary, [role="button"], [role="menuitem"], [role="option"], [role="tab"])[data-midnight-bg]:hover {
   box-shadow: inset 0 0 0 100vmax rgba(255, 255, 255, 0.06) !important;

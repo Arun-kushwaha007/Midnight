@@ -408,6 +408,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('pagehide', () => {
     void sliderSaveQueue.flush();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      void sliderSaveQueue.flush();
+    }
+  });
 
   const wireSlider = (input, output, key) => {
     input.addEventListener('input', () => {

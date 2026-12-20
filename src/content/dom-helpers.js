@@ -22,6 +22,7 @@ export const MIDNIGHT_ATTRS = [
   'data-midnight-media',
   'data-midnight-code-fg',
   'data-midnight-fg-boosted',
+  'data-midnight-saturated',
   'data-midnight-orig-color',
   'data-midnight-orig-color-priority',
   'data-midnight-boosted-color',
@@ -376,7 +377,7 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     if (!hasSiteFilter && (settings?.mediaDim ?? 90) < 100) {
       el.setAttribute('data-midnight-media', 'dim');
     }
-    if (SKIP_TAGS.has(el.tagName)) return;
+    return;
   } else if (SKIP_TAGS.has(el.tagName)) {
     return;
   }
@@ -386,16 +387,28 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   if (el.hasAttribute('data-midnight-bg')) el.removeAttribute('data-midnight-bg');
   if (el.hasAttribute('data-midnight-gradient')) el.removeAttribute('data-midnight-gradient');
   if (el.hasAttribute('data-midnight-text')) el.removeAttribute('data-midnight-text');
+  if (el.hasAttribute('data-midnight-saturated')) el.removeAttribute('data-midnight-saturated');
 
   const style = win.getComputedStyle(el);
   if (!style) return;
 
   if (el.closest?.('pre, code')) {
-    if (style.color) {
-      const boosted = boostContrastForDarkBg(style.color, theme.codeBg, 4.5);
-      if (boosted) applyBoostedColor(el, boosted, true, selfStyleTargets);
+    const isCodeContainer = el.tagName === 'PRE' || el.tagName === 'CODE';
+    const innerBg = isCodeContainer ? null : parseColor(style.backgroundColor);
+    const hasLightInnerSurface = !isCodeContainer && (
+      Boolean(innerBg && innerBg.a >= 0.25 && getRelativeLuminance(innerBg) > 0.40) ||
+      hasLightGradient(style.backgroundImage, style)
+    );
+    if (isCodeContainer && hasLightGradient(style.backgroundImage, style)) {
+      el.setAttribute('data-midnight-gradient', '1');
     }
-    return;
+    if (!hasLightInnerSurface) {
+      if (style.color) {
+        const boosted = boostContrastForDarkBg(style.color, theme.codeBg, 4.5);
+        if (boosted) applyBoostedColor(el, boosted, true, selfStyleTargets);
+      }
+      return;
+    }
   }
 
   const bg = parseColor(style.backgroundColor);
@@ -413,6 +426,7 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   const fg = parseColor(style.color);
   if (fg && fg.a >= 0.1) {
     if (el.tagName !== 'A' && isSaturatedColor(fg)) {
+      el.setAttribute('data-midnight-saturated', '1');
       const host = el.getRootNode?.()?.host;
       const bgRole =
         el.getAttribute('data-midnight-bg') ||

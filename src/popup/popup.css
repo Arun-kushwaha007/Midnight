@@ -468,6 +468,7 @@ body.is-enabled .preview-code { background-color: var(--ui-code-bg); color: var(
 }
 .compact-switch input:checked + .compact-track { background-color: var(--ui-accent); border-color: var(--ui-accent); }
 .compact-switch input:checked + .compact-track .compact-thumb { transform: translateX(14px); background-color: var(--ui-code-bg); }
+.compact-switch input:focus-visible + .compact-track { outline: 2px solid var(--ui-link); outline-offset: 2px; }
 
 .companion-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin-bottom: 6px; }
 .select-companion {

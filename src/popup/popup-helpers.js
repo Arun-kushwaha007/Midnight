@@ -92,6 +92,8 @@ export async function getPageStatus(tabId) {
   }
 }
 
+const pendingInjections = new Map();
+
 export async function notifyActiveTab(settings, { beforeInject } = {}) {
   const api = globalThis.browser ?? globalThis.chrome;
   const tab = await getActiveTab();
@@ -99,15 +101,22 @@ export async function notifyActiveTab(settings, { beforeInject } = {}) {
   try {
     await api.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings });
   } catch {
-    if (api.scripting?.executeScript) {
-      if (beforeInject) {
-        await beforeInject();
-      }
-      await api.scripting.executeScript({
+    if (!api.scripting?.executeScript) return;
+    if (beforeInject) {
+      await beforeInject();
+    }
+    let inflight = pendingInjections.get(tab.id);
+    if (!inflight) {
+      inflight = api.scripting.executeScript({
         target: { tabId: tab.id, allFrames: true },
         files: ['src/content/early.js', 'src/content/engine.js'],
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => {
+        pendingInjections.delete(tab.id);
+      });
+      pendingInjections.set(tab.id, inflight);
     }
+    await inflight;
+    await api.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings }).catch(() => {});
   }
 }
 

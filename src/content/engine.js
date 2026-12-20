@@ -4,6 +4,7 @@ import { scheduleFrame, cancelFrame } from '../utils/frames.js';
 import {
   EARLY_STYLE_ID,
   ENGINE_STYLE_ID,
+  isTopFrame,
   isSiteInList,
   detectAlreadyDark,
   isTransparentChildFrame,
@@ -48,6 +49,7 @@ export function applyThemeVars(settings) {
   const root = document.documentElement;
   if (!root) return;
 
+  pruneDisconnectedShadowRoots();
   currentTheme = getTheme(settings?.themeId);
   applyCssVarsToRoot(currentTheme, settings);
 
@@ -72,8 +74,19 @@ export function processElement(el, theme) {
   classifyElement(el, theme, currentSettings, selfStyleTargets);
 }
 
+function pruneDisconnectedShadowRoots() {
+  for (const sr of trackedShadowRoots) {
+    if (sr?.host && sr.host.isConnected === false) {
+      shadowObservers.get(sr)?.disconnect();
+      shadowObservers.delete(sr);
+      trackedShadowRoots.delete(sr);
+    }
+  }
+}
+
 function flushQueue() {
   rafId = null;
+  pruneDisconnectedShadowRoots();
   if (!isActive || pendingElements.size === 0) {
     pendingElements.clear();
     return;
@@ -231,7 +244,7 @@ function activate(settings) {
 
   const isForced = isSiteInList(settings?.forcedSites);
   if (!isForced) {
-    if (pageAlreadyDark === null) {
+    if (!isActive || pageAlreadyDark === null) {
       pageAlreadyDark = detectAlreadyDark();
     }
     if (pageAlreadyDark) {
@@ -269,7 +282,7 @@ function activate(settings) {
         pendingElements.add(el);
         restoreElementOrigColor(el, selfStyleTargets);
       }
-      enqueueBySelector(rootScope, 'pre, pre *, code, code *');
+      enqueueBySelector(rootScope, '[data-midnight-saturated], pre, pre *, code, code *');
     }
   }
 
@@ -308,31 +321,36 @@ function refreshSettings() {
     .catch(() => {});
 }
 
-const runtimeApi = (globalThis.browser ?? globalThis.chrome)?.runtime;
-if (runtimeApi?.onMessage?.addListener) {
-  runtimeApi.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) {
-      settingsVersion += 1;
-      handleSettingsUpdate(msg.settings);
-      return;
-    }
-    if (msg?.type === 'GET_PAGE_STATUS' && isTopFrame()) {
-      if (pageAlreadyDark === null) {
-        pageAlreadyDark = detectAlreadyDark();
+const alreadyInitialized =
+  typeof document !== 'undefined' && Boolean(globalThis.__midnightEngineDocs?.has(document));
+
+if (!alreadyInitialized) {
+  const runtimeApi = (globalThis.browser ?? globalThis.chrome)?.runtime;
+  if (runtimeApi?.onMessage?.addListener) {
+    runtimeApi.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) {
+        settingsVersion += 1;
+        handleSettingsUpdate(msg.settings);
+        return;
       }
-      sendResponse({ alreadyDark: pageAlreadyDark, active: isActive });
-    }
-  });
-}
-
-const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
-storageApi?.onChanged?.addListener(refreshSettings);
-
-if (typeof document !== 'undefined' && document.documentElement) {
-  globalThis.__midnightEngineOwned = true;
-  if (!globalThis.__midnightEngineDocs) {
-    globalThis.__midnightEngineDocs = new WeakSet();
+      if (msg?.type === 'GET_PAGE_STATUS' && isTopFrame()) {
+        if (!isActive || pageAlreadyDark === null) {
+          pageAlreadyDark = detectAlreadyDark();
+        }
+        sendResponse({ alreadyDark: pageAlreadyDark, active: isActive });
+      }
+    });
   }
-  globalThis.__midnightEngineDocs.add(document);
-  refreshSettings();
+
+  const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
+  storageApi?.onChanged?.addListener(refreshSettings);
+
+  if (typeof document !== 'undefined' && document.documentElement) {
+    globalThis.__midnightEngineOwned = true;
+    if (!globalThis.__midnightEngineDocs) {
+      globalThis.__midnightEngineDocs = new WeakSet();
+    }
+    globalThis.__midnightEngineDocs.add(document);
+    refreshSettings();
+  }
 }

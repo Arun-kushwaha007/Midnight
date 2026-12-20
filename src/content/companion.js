@@ -189,6 +189,7 @@ const COMPANION_CSS = `
 `;
 
 let buddyDismissed = false;
+let lastCompanionChoice;
 let buddyBubbleTimer = null;
 let quoteIndex = 0;
 let resizeHandler = null;
@@ -314,9 +315,17 @@ function triggerBuddyInteraction(host, root, buddy, theme, settings) {
  */
 export function syncAnimeBuddy(isActive, theme, settings) {
   if (!isTopFrame() || settings?.companionEnabled === false) {
+    resetBuddyDismissed();
+    lastCompanionChoice = settings?.companionId;
     removeAnimeBuddy();
     return;
   }
+  const nextChoice = settings?.companionId ?? 'auto';
+  if (lastCompanionChoice !== undefined && nextChoice !== lastCompanionChoice) {
+    resetBuddyDismissed();
+  }
+  lastCompanionChoice = nextChoice;
+
   const buddy = resolveCompanion(settings?.companionId, theme?.id);
   if (!isActive || buddyDismissed || !buddy || !document.body) {
     removeAnimeBuddy();
@@ -325,8 +334,12 @@ export function syncAnimeBuddy(isActive, theme, settings) {
 
   let host = document.getElementById(BUDDY_ID);
   const buddySize = Number(settings?.companionSize) || 68;
-  const buddyKey = `${buddy.id}-${settings?.companionPosition}-${buddySize}`;
+  const buddyKey = `${buddy.id}-${settings?.companionPosition}`;
   if (host?.dataset.buddyKey === buddyKey) {
+    host.style.setProperty('--midnight-buddy-size', `${buddySize}px`);
+    if (host.style.left && host.style.top) {
+      clampHostPosition(host, parseFloat(host.style.left), parseFloat(host.style.top), buddySize);
+    }
     if (activeBuddyContext) {
       activeBuddyContext.buddy = buddy;
       activeBuddyContext.theme = theme;
@@ -364,6 +377,12 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     img.src = extApi?.runtime?.getURL ? extApi.runtime.getURL(buddy.asset) : buddy.asset;
     img.alt = buddy.name;
     img.className = 'midnight-buddy-img';
+    if (buddy.svg) {
+      img.addEventListener('error', () => {
+        const svgNode = parseSvgNode(buddy.svg);
+        if (svgNode) img.replaceWith(svgNode);
+      }, { once: true });
+    }
     btn.appendChild(img);
   } else if (buddy.svg) {
     const svgNode = parseSvgNode(buddy.svg);
@@ -387,10 +406,22 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   let origX = 0;
   let origY = 0;
   let hasMoved = false;
+  let skipNextClick = false;
+
+  const activateBuddy = () => {
+    const ctx = activeBuddyContext ?? { host, shadowRoot, buddy, theme, settings };
+    triggerBuddyInteraction(ctx.host, ctx.shadowRoot, ctx.buddy, ctx.theme, ctx.settings);
+  };
+
+  const suppressTrailingClick = () => {
+    skipNextClick = true;
+    globalThis.setTimeout(() => { skipNextClick = false; }, 50);
+  };
 
   btn.addEventListener('pointerdown', (e) => {
     if (e.target === closeBtn) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    skipNextClick = false;
     isDragging = true;
     hasMoved = false;
     startX = e.clientX;
@@ -415,9 +446,9 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     if (!isDragging) return;
     isDragging = false;
     btn.releasePointerCapture?.(e.pointerId);
+    suppressTrailingClick();
     if (!hasMoved) {
-      const ctx = activeBuddyContext ?? { host, shadowRoot, buddy, theme, settings };
-      triggerBuddyInteraction(ctx.host, ctx.shadowRoot, ctx.buddy, ctx.theme, ctx.settings);
+      activateBuddy();
     }
   });
 
@@ -428,11 +459,21 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   });
 
   btn.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      const ctx = activeBuddyContext ?? { host, shadowRoot, buddy, theme, settings };
-      triggerBuddyInteraction(ctx.host, ctx.shadowRoot, ctx.buddy, ctx.theme, ctx.settings);
+      suppressTrailingClick();
+      activateBuddy();
     }
+  });
+
+  btn.addEventListener('click', (e) => {
+    if (e.target === closeBtn) return;
+    if (skipNextClick) {
+      skipNextClick = false;
+      return;
+    }
+    activateBuddy();
   });
 
   const wrapper = document.createElement('div');

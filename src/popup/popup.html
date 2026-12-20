@@ -11,7 +11,7 @@
     <header class="popup-header">
       <div class="brand-wrap">
         <div class="mascot" id="mascot" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="32" height="32" class="mascot-svg">
+          <svg viewBox="0 0 36 36" width="32" height="32" class="mascot-svg" aria-hidden="true">
             <circle cx="18" cy="18" r="16" class="mascot-halo" />
             <path
               class="mascot-moon"
@@ -81,7 +81,7 @@
               <div class="preview-code"><code>const mood = "cozy";</code></div>
             </div>
             <div class="preview-media" id="preview-media" aria-hidden="true">
-              <svg viewBox="0 0 44 36" width="44" height="36">
+              <svg viewBox="0 0 44 36" width="44" height="36" aria-hidden="true">
                 <rect width="44" height="36" rx="6" fill="#7dd3fc" />
                 <circle cx="33" cy="10" r="4.5" fill="#fde047" />
                 <path d="M0 28 L14 15 L25 25 L33 18 L44 28 L44 36 L0 36 Z" fill="#10b981" />
@@ -108,7 +108,7 @@
           <div class="companion-header-actions">
             <button type="button" id="btn-toggle-voice" class="btn-voice-toggle" title="Toggle Japanese audio">🔊 Voice: ON</button>
             <label class="compact-switch" for="toggle-companion" title="Toggle anime companion">
-              <input type="checkbox" id="toggle-companion" role="switch" checked />
+              <input type="checkbox" id="toggle-companion" role="switch" aria-label="Toggle anime companion" checked />
               <span class="compact-track" aria-hidden="true">
                 <span class="compact-thumb"></span>
               </span>

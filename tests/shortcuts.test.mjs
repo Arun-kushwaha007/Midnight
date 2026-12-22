@@ -50,9 +50,9 @@ const siteTab = (url, id = 1) => [{ id, active: true, url }];
 describe('Keyboard shortcut commands in the manifest', () => {
   const manifest = JSON.parse(fs.readFileSync('manifest.common.json', 'utf8'));
 
-  it('declares Alt+Shift+M to toggle the site and Alt+Shift+T to cycle themes', () => {
+  it('declares Alt+Shift+M to toggle the site and Alt+Shift+Y to cycle themes', () => {
     assert.equal(manifest.commands?.['toggle-site']?.suggested_key?.default, 'Alt+Shift+M');
-    assert.equal(manifest.commands?.['cycle-theme']?.suggested_key?.default, 'Alt+Shift+T');
+    assert.equal(manifest.commands?.['cycle-theme']?.suggested_key?.default, 'Alt+Shift+Y');
     assert.ok(manifest.commands['toggle-site'].description);
     assert.ok(manifest.commands['cycle-theme'].description);
   });

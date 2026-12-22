@@ -19,7 +19,7 @@
     },
     "cycle-theme": {
       "suggested_key": {
-        "default": "Alt+Shift+T"
+        "default": "Alt+Shift+Y"
       },
       "description": "Switch to the next Midnight theme"
     }

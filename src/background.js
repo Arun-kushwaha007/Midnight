@@ -1,5 +1,6 @@
-import { DEFAULT_SETTINGS, getSettings, saveSettings } from './utils/storage.js';
-import { getTheme } from './themes.js';
+import { DEFAULT_SETTINGS, getSettings, saveSettings, updateSettings } from './utils/storage.js';
+import { THEMES, THEME_CATEGORIES, getTheme } from './themes.js';
+import { getSiteKey, isHostInList, removeHostFromList } from './popup/popup-helpers.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -98,5 +99,79 @@ if (api?.tabs?.onUpdated) {
     if (tab?.active && (changeInfo?.url || changeInfo?.status === 'complete')) {
       await refreshActiveBadge(tab.url ?? '');
     }
+  });
+}
+
+// Theme ids in the order the popup lists them: categories left to right, themes top to bottom.
+const THEME_ORDER = THEME_CATEGORIES.flatMap((category) =>
+  Object.values(THEMES).filter((theme) => theme.category === category.id).map((theme) => theme.id)
+);
+
+async function getCommandTab(tab) {
+  if (typeof tab?.url === 'string') return tab;
+  try {
+    const tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
+    return tabs?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function notifyTab(tab, settings) {
+  if (!tab?.id || !api?.tabs?.sendMessage) return;
+  await api.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings }).catch(() => {});
+}
+
+// Same change as the popup's "Site: ON/OFF" button: add or remove this site from disabledSites.
+async function toggleSiteForTab(tab) {
+  const target = await getCommandTab(tab);
+  const siteKey = getSiteKey(target?.url ?? '');
+  if (!siteKey) return;
+
+  const settings = await updateSettings((latest) => {
+    const disabledSites = Array.isArray(latest.disabledSites) ? latest.disabledSites : [];
+    return {
+      disabledSites: isHostInList(disabledSites, siteKey)
+        ? removeHostFromList(disabledSites, siteKey)
+        : [...removeHostFromList(disabledSites, siteKey), siteKey],
+    };
+  });
+
+  await notifyTab(target, settings);
+  await updateBadge(settings, target?.url ?? '');
+}
+
+async function cycleTheme(tab) {
+  const settings = await updateSettings((latest) => {
+    // An unknown or missing theme shows as the default theme, so step forward from that one.
+    const index = THEME_ORDER.indexOf(getTheme(latest.themeId).id);
+    return { themeId: THEME_ORDER[(index + 1) % THEME_ORDER.length] };
+  });
+
+  await notifyTab(await getCommandTab(tab), settings);
+  await updateBadge(settings);
+}
+
+/**
+ * Handle keyboard shortcuts declared in the manifest.
+ * @param {string} command
+ * @param {object} [tab]
+ * @returns {Promise<void>}
+ */
+export async function handleCommand(command, tab) {
+  try {
+    if (command === 'toggle-site') {
+      await toggleSiteForTab(tab);
+    } else if (command === 'cycle-theme') {
+      await cycleTheme(tab);
+    }
+  } catch {
+    // Ignore shortcut errors, for example when a tab closes mid-command.
+  }
+}
+
+if (api?.commands?.onCommand) {
+  api.commands.onCommand.addListener((command, tab) => {
+    void handleCommand(command, tab);
   });
 }

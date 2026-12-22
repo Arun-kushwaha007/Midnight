@@ -10,6 +10,20 @@
     "48": "src/assets/icons/icon-48.png",
     "128": "src/assets/icons/icon-128.png"
   },
+  "commands": {
+    "toggle-site": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Turn Midnight on or off for this site"
+    },
+    "cycle-theme": {
+      "suggested_key": {
+        "default": "Alt+Shift+Y"
+      },
+      "description": "Switch to the next Midnight theme"
+    }
+  },
   "permissions": [
     "storage",
     "activeTab",

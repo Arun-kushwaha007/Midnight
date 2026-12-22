@@ -265,6 +265,9 @@ describe('Build output integrity', () => {
     assert.equal(chromeManifest.web_accessible_resources[0].use_dynamic_url, true);
 
     const firefoxManifest = JSON.parse(fs.readFileSync('dist/firefox/manifest.json', 'utf8'));
+    for (const built of [chromeManifest, firefoxManifest]) {
+      assert.deepEqual(Object.keys(built.commands), ['toggle-site', 'cycle-theme']);
+    }
     assert.equal(firefoxManifest.web_accessible_resources[0].use_dynamic_url, undefined);
   });
 });

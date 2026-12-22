@@ -6,7 +6,7 @@ import {
   isSaturatedColor,
   hasLightGradient,
 } from '../utils/color.js';
-import { needsPageFilter } from './adapt.js';
+import { needsPageFilter, isMidnightVarsOnlyChange, styleChangedOutsideColor, SVG_NAMESPACE, markSelfStyle, hasLightSurface, findLightBadge, findBgRole } from './adapt.js';
 
 export const EARLY_STYLE_ID = 'midnight-early-style';
 export const ENGINE_STYLE_ID = 'midnight-engine-style';
@@ -43,8 +43,7 @@ export function isTopFrame() {
   }
 }
 
-/**
- * Strip an optional leading `www.` prefix from a hostname.
+/** Strip an optional leading `www.` prefix from a hostname.
  * @param {string} host
  * @returns {string}
  */
@@ -232,8 +231,7 @@ export function syncFilterOverlay(settings, active) {
 
 /**
  * Restore an element's original inline color and !important priority if modified by Midnight.
- * When `onlyIfUnchanged` is true (during reclassification), avoids overwriting if the page itself
- * already replaced Midnight's inline color with a new value.
+ * `onlyIfUnchanged` keeps a new inline color the page itself set during reclassification.
  * @param {Element} el
  * @param {WeakSet<Element>} [selfStyleTargets]
  * @param {boolean} [onlyIfUnchanged=false]
@@ -249,14 +247,11 @@ export function restoreElementOrigColor(el, selfStyleTargets, onlyIfUnchanged = 
     onlyIfUnchanged && boostedRecorded !== null && currentInline !== boostedRecorded;
 
   if (!siteChangedInline) {
-    if (selfStyleTargets) selfStyleTargets.add(el);
+    markSelfStyle(selfStyleTargets, el);
     if (origColor) {
       el.style.setProperty('color', origColor, origPriority);
     } else {
       el.style.removeProperty('color');
-    }
-    if (selfStyleTargets) {
-      globalThis.queueMicrotask(() => selfStyleTargets.delete(el));
     }
   }
 
@@ -267,8 +262,7 @@ export function restoreElementOrigColor(el, selfStyleTargets, onlyIfUnchanged = 
   el.removeAttribute('data-midnight-fg-boosted');
 }
 
-/**
- * Apply a contrast-boosted inline color while recording the original color and priority.
+/** Apply a contrast-boosted inline color while recording the original color and priority.
  * @param {Element} el
  * @param {string} boosted
  * @param {boolean} isCode
@@ -284,19 +278,15 @@ export function applyBoostedColor(el, boosted, isCode, selfStyleTargets) {
     el.style.getPropertyValue('color') !== boosted ||
     el.style.getPropertyPriority('color') !== 'important'
   ) {
-    if (selfStyleTargets) selfStyleTargets.add(el);
+    markSelfStyle(selfStyleTargets, el);
     el.style.setProperty('color', boosted, 'important');
-    if (selfStyleTargets) {
-      globalThis.queueMicrotask(() => selfStyleTargets.delete(el));
-    }
   }
 
   el.setAttribute('data-midnight-boosted-color', el.style.getPropertyValue('color') || boosted);
   el.setAttribute(isCode ? 'data-midnight-code-fg' : 'data-midnight-fg-boosted', '1');
 }
 
-/**
- * Ensure the engine stylesheet is injected inside an open ShadowRoot.
+/** Ensure the engine stylesheet is injected inside an open ShadowRoot.
  * @param {ShadowRoot} shadowRoot
  * @param {string} cssText
  */
@@ -311,9 +301,7 @@ export function ensureShadowStyle(shadowRoot, cssText) {
   shadowRoot.appendChild(style);
 }
 
-/**
- * Remove injected Midnight styles, restore boosted colors, and strip Midnight attributes
- * from a Document or ShadowRoot.
+/** Remove Midnight styles and attributes and restore boosted colors in a Document or ShadowRoot.
  * @param {Document | ShadowRoot} root
  * @param {WeakSet<Element>} [selfStyleTargets]
  */
@@ -332,11 +320,7 @@ export function cleanupRoot(root, selfStyleTargets) {
   }
 }
 
-/**
- * Write `--midnight-*` CSS custom properties onto `document.documentElement.style`.
- * @param {ReturnType<import('../themes.js').getTheme>} theme
- * @param {object} settings
- */
+/** Write `--midnight-*` CSS custom properties onto `document.documentElement.style`. */
 export function applyCssVarsToRoot(theme, settings) {
   const root = globalThis.document?.documentElement;
   if (!root) return;
@@ -349,8 +333,7 @@ export function applyCssVarsToRoot(theme, settings) {
   }
 }
 
-/**
- * Classify and annotate a single DOM element for dark-mode backgrounds, text, media, or code contrast.
+/** Classify and annotate a single DOM element for dark-mode backgrounds, text, media, or code contrast.
  * @param {Element} el
  * @param {ReturnType<import('../themes.js').getTheme>} theme
  * @param {object | null} settings
@@ -368,8 +351,11 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   }
 
   const win = el.ownerDocument?.defaultView ?? globalThis;
+  // Inline SVG reports a lowercase tagName, so compare in upper case and skip SVG content.
+  const tag = el.tagName?.toUpperCase?.() ?? '';
+  if (el.namespaceURI === SVG_NAMESPACE && tag !== 'FOREIGNOBJECT') return;
 
-  if (el.tagName === 'IMG' || el.tagName === 'VIDEO' || el.getAttribute('role') === 'img') {
+  if (tag === 'IMG' || tag === 'VIDEO' || el.getAttribute('role') === 'img') {
     const hadMidnightMedia = el.hasAttribute('data-midnight-media');
     if (hadMidnightMedia) el.removeAttribute('data-midnight-media');
     const mediaStyle = win.getComputedStyle(el);
@@ -378,11 +364,11 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
       el.setAttribute('data-midnight-media', 'dim');
     }
     return;
-  } else if (SKIP_TAGS.has(el.tagName)) {
+  } else if (SKIP_TAGS.has(tag)) {
     return;
   }
 
-  // Restore any Midnight color/attribute overrides before measuring so dynamic site style changes are seen accurately.
+  // Undo Midnight's own color overrides before measuring, so site style changes are seen accurately.
   restoreElementOrigColor(el, selfStyleTargets, true);
   if (el.hasAttribute('data-midnight-bg')) el.removeAttribute('data-midnight-bg');
   if (el.hasAttribute('data-midnight-gradient')) el.removeAttribute('data-midnight-gradient');
@@ -393,7 +379,7 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   if (!style) return;
 
   if (el.closest?.('pre, code')) {
-    const isCodeContainer = el.tagName === 'PRE' || el.tagName === 'CODE';
+    const isCodeContainer = tag === 'PRE' || tag === 'CODE';
     const innerBg = isCodeContainer ? null : parseColor(style.backgroundColor);
     const hasLightInnerSurface = !isCodeContainer && (
       Boolean(innerBg && innerBg.a >= 0.25 && getRelativeLuminance(innerBg) > 0.40) ||
@@ -402,12 +388,15 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     if (isCodeContainer && hasLightGradient(style.backgroundImage, style)) {
       el.setAttribute('data-midnight-gradient', '1');
     }
-    if (!hasLightInnerSurface) {
-      if (style.color) {
-        const boosted = boostContrastForDarkBg(style.color, theme.codeBg, 4.5);
-        if (boosted) applyBoostedColor(el, boosted, true, selfStyleTargets);
+    if (!hasLightInnerSurface && !findLightBadge(el, win)) {
+      // Links keep the normal link handling below instead of a fixed code color.
+      if (tag !== 'A') {
+        if (style.color) {
+          const boosted = boostContrastForDarkBg(style.color, theme.codeBg, 4.5);
+          if (boosted) applyBoostedColor(el, boosted, true, selfStyleTargets);
+        }
+        return;
       }
-      return;
     }
   }
 
@@ -425,13 +414,9 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
 
   const fg = parseColor(style.color);
   if (fg && fg.a >= 0.1) {
-    if (el.tagName !== 'A' && isSaturatedColor(fg)) {
+    if (tag !== 'A' && isSaturatedColor(fg)) {
       el.setAttribute('data-midnight-saturated', '1');
-      const host = el.getRootNode?.()?.host;
-      const bgRole =
-        el.getAttribute('data-midnight-bg') ||
-        el.closest?.('[data-midnight-bg]')?.getAttribute('data-midnight-bg') ||
-        host?.closest?.('[data-midnight-bg]')?.getAttribute('data-midnight-bg');
+      const bgRole = findBgRole(el, win);
       const targetBg = bgRole === 'surfaceAlt' ? theme.surfaceAlt : bgRole === 'surface' ? theme.surface : theme.bg;
       const boosted = boostContrastForDarkBg(style.color, targetBg, 4.5);
       if (boosted) applyBoostedColor(el, boosted, false, selfStyleTargets);
@@ -447,23 +432,40 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
 const IGNORED_IDS = new Set([EARLY_STYLE_ID, ENGINE_STYLE_ID, FILTER_OVERLAY_ID, BUDDY_ID]);
 
 /**
- * Collect non-Midnight DOM mutation roots from a MutationRecord batch.
+ * Collect non-Midnight DOM mutation roots from a MutationRecord batch. class/style changes on
+ * <html> or <body> are reported through `pageChange` instead of becoming roots to re-walk.
  * @param {MutationRecord[]} mutations
  * @param {Set<Node>} outRoots
  * @param {WeakSet<Element>} selfStyleTargets
+ * @param {{ changed: boolean }} [pageChange]
+ * @param {WeakSet<ShadowRoot>} [removedShadowRoots]
  * @returns {boolean}
  */
-export function collectMutationRoots(mutations, outRoots, selfStyleTargets) {
+export function collectMutationRoots(mutations, outRoots, selfStyleTargets, pageChange, removedShadowRoots) {
   const root = globalThis.document?.documentElement;
+  const body = globalThis.document?.body;
   let hasRelevant = false;
   for (const mutation of mutations) {
     const target = mutation.target;
     if (IGNORED_IDS.has(target?.id) || target?.closest?.(`#${BUDDY_ID}`)) continue;
     if (mutation.type === 'attributes') {
       if (mutation.attributeName?.startsWith('data-midnight-')) continue;
-      if (target === root && mutation.attributeName === 'style') continue;
-      if (mutation.attributeName === 'style' && selfStyleTargets.has(target)) {
-        selfStyleTargets.delete(target);
+      // A style record on an element whose inline color is still the one Midnight wrote is
+      // Midnight's own write, however late the record arrives. Records come with the old value,
+      // so a page change to another style property is still seen.
+      if (
+        mutation.attributeName === 'style' &&
+        selfStyleTargets.has(target) &&
+        target.hasAttribute?.('data-midnight-boosted-color') &&
+        target.style?.getPropertyValue('color') === target.getAttribute('data-midnight-boosted-color') &&
+        !styleChangedOutsideColor(mutation)
+      ) continue;
+      if ((target === root || target === body) && (mutation.attributeName === 'class' || mutation.attributeName === 'style')) {
+        if (target === root && mutation.attributeName === 'style' && isMidnightVarsOnlyChange(mutation)) continue;
+        if (pageChange) {
+          pageChange.changed = true;
+          hasRelevant = true;
+        }
         continue;
       }
       if (target?.nodeType === 1) {
@@ -473,6 +475,15 @@ export function collectMutationRoots(mutations, outRoots, selfStyleTargets) {
       continue;
     }
     if (mutation.type === 'childList') {
+      if (removedShadowRoots) {
+        for (const node of mutation.removedNodes ?? []) {
+          if (node.nodeType !== 1) continue;
+          if (node.shadowRoot) removedShadowRoots.add(node.shadowRoot);
+          for (const el of node.querySelectorAll?.('*') ?? []) {
+            if (el.shadowRoot) removedShadowRoots.add(el.shadowRoot);
+          }
+        }
+      }
       for (const node of mutation.addedNodes) {
         if (node.nodeType === 1 && !IGNORED_IDS.has(node.id)) {
           outRoots.add(node);

@@ -55,6 +55,13 @@ Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension f
    - Open `about:debugging#/runtime/this-firefox`
    - Click **Load Temporary Add-on…** and select `dist/firefox/manifest.json`
 
+## ⌨️ Keyboard Shortcuts
+
+- `Alt+Shift+M` turns Midnight on or off for the site in the active tab. It works the same way as the "Site: ON/OFF" button in the popup, so it does nothing on browser pages like `chrome://` or `about:` pages.
+- `Alt+Shift+T` switches to the next theme, in the same order the popup lists them.
+
+To change the keys in Chrome, Edge, Brave or Arc, open `chrome://extensions/shortcuts`. In Firefox, open `about:addons`, click the gear icon and choose **Manage Extension Shortcuts**.
+
 ---
 
 ## 🛠️ Development, Testing & Store Packaging

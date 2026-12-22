@@ -108,6 +108,46 @@ export async function getSettings() {
   }
 }
 
+async function writePartial(updates) {
+  const storage = getApi()?.storage;
+  if (!storage) {
+    return sanitizeStored(updates);
+  }
+
+  if (await shouldUseLocal(storage)) {
+    if (!storage.local) {
+      return sanitizeStored(updates);
+    }
+    await storage.local.set(updates);
+    return readFromArea(storage.local);
+  }
+
+  try {
+    await storage.sync.set(updates);
+    return await readFromArea(storage.sync);
+  } catch {
+    if (!storage.local) {
+      return sanitizeStored(updates);
+    }
+
+    let base = createDefaultSettings();
+    try {
+      base = await readFromArea(storage.sync);
+    } catch {
+      try {
+        base = await readFromArea(storage.local);
+      } catch {
+        base = createDefaultSettings();
+      }
+    }
+
+    const next = sanitizeStored({ ...base, ...updates });
+    fallbackStorages.add(storage);
+    await storage.local.set({ ...next, [LOCAL_FALLBACK_KEY]: true });
+    return next;
+  }
+}
+
 /**
  * Persist partial extension settings directly to the active storage area.
  * Serializes concurrent writes and tracks sync -> local fallback to avoid split-brain reads.
@@ -118,44 +158,26 @@ export function saveSettings(partial) {
   const updates = partial && typeof partial === 'object' ? { ...partial } : {};
   delete updates[LOCAL_FALLBACK_KEY];
 
+  return enqueueWrite(() => writePartial(updates));
+}
+
+/**
+ * Read the latest settings, let the updater compute a partial update from them, and
+ * write it in the same queued step so quick repeated changes cannot overwrite each other.
+ * Return nothing from the updater to skip the write.
+ * @param {(settings: typeof DEFAULT_SETTINGS) => (Partial<typeof DEFAULT_SETTINGS> | null | undefined)} updater
+ * @returns {Promise<typeof DEFAULT_SETTINGS>}
+ */
+export function updateSettings(updater) {
   return enqueueWrite(async () => {
-    const storage = getApi()?.storage;
-    if (!storage) {
-      return sanitizeStored(updates);
+    const settings = await getSettings();
+    const partial = updater(settings);
+    if (!partial || typeof partial !== 'object') {
+      return settings;
     }
-
-    if (await shouldUseLocal(storage)) {
-      if (!storage.local) {
-        return sanitizeStored(updates);
-      }
-      await storage.local.set(updates);
-      return readFromArea(storage.local);
-    }
-
-    try {
-      await storage.sync.set(updates);
-      return await readFromArea(storage.sync);
-    } catch {
-      if (!storage.local) {
-        return sanitizeStored(updates);
-      }
-
-      let base = createDefaultSettings();
-      try {
-        base = await readFromArea(storage.sync);
-      } catch {
-        try {
-          base = await readFromArea(storage.local);
-        } catch {
-          base = createDefaultSettings();
-        }
-      }
-
-      const next = sanitizeStored({ ...base, ...updates });
-      fallbackStorages.add(storage);
-      await storage.local.set({ ...next, [LOCAL_FALLBACK_KEY]: true });
-      return next;
-    }
+    const updates = { ...partial };
+    delete updates[LOCAL_FALLBACK_KEY];
+    return writePartial(updates);
   });
 }
 

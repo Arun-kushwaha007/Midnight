@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const categoryTabs = document.getElementById('category-tabs');
   const themeGrid = document.getElementById('theme-grid');
 
+  const companionSection = document.getElementById('companion-section');
   const toggleCompanion = document.getElementById('toggle-companion');
   const btnToggleVoice = document.getElementById('btn-toggle-voice');
   const selectCompanion = document.getElementById('select-companion');
@@ -129,13 +130,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         settings.mediaDim === preset.mediaDim &&
         (settings.sepia ?? 0) === preset.sepia;
       btn.classList.toggle('is-active', Boolean(matches));
+      btn.setAttribute('aria-pressed', String(Boolean(matches)));
     }
   };
 
   const syncPositionPills = (pos) => {
     for (const btn of positionPills) {
       btn.classList.toggle('is-active', btn.dataset.pos === pos);
+      btn.setAttribute('aria-pressed', String(btn.dataset.pos === pos));
     }
+  };
+
+  const setVoiceLabel = (isVoice) => {
+    if (!btnToggleVoice) return;
+    const icon = document.createElement('span');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = isVoice ? '🔊' : '🔇';
+    btnToggleVoice.replaceChildren(icon, document.createTextNode(isVoice ? ' Voice: ON' : ' Voice: MUTE'));
+    btnToggleVoice.classList.toggle('is-muted', !isVoice);
+  };
+
+  const syncCompanionControls = (enabled) => {
+    companionSection.classList.toggle('is-disabled', !enabled);
+    if (btnToggleVoice) btnToggleVoice.disabled = !enabled;
+    selectCompanion.disabled = !enabled;
+    sliderCompanionSize.disabled = !enabled;
+    for (const btn of positionPills) btn.disabled = !enabled;
   };
 
   const syncPreview = (settings) => {
@@ -210,7 +230,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
-  const activeTab = await getActiveTab();
+  const [activeTab, initialSettings] = await Promise.all([getActiveTab(), getSettings()]);
   const activeUrl = activeTab?.url ?? '';
   sitePill.textContent = formatSiteLabel(activeUrl);
   if (isRestrictedUrl(activeUrl)) {
@@ -252,11 +272,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderThemeGrid(activeCategory, current.themeId);
 
     toggleCompanion.checked = current.companionEnabled !== false;
-    const isVoice = current.companionVoice !== false;
-    if (btnToggleVoice) {
-      btnToggleVoice.textContent = isVoice ? '🔊 Voice: ON' : '🔇 Voice: MUTE';
-      btnToggleVoice.classList.toggle('is-muted', !isVoice);
-    }
+    setVoiceLabel(current.companionVoice !== false);
+    syncCompanionControls(toggleCompanion.checked);
     selectCompanion.value = current.companionId || 'auto';
     syncPositionPills(current.companionPosition || 'bottom-right');
     sliderCompanionSize.value = String(current.companionSize || 68);
@@ -280,15 +297,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncPreview(current);
   };
 
-  syncUI(await getSettings());
+  syncUI(initialSettings);
 
-  const persistSettings = (partial) =>
-    persistAndNotify({
+  const sliderSaveQueue = createSliderSaveQueue({
+    save: saveSettings,
+    delayMs: 100,
+  });
+
+  const persistSettings = async (partial) => {
+    await sliderSaveQueue.flush();
+    return persistAndNotify({
       partial,
       save: saveSettings,
-      notify: notifyActiveTab,
+      notify: (settings) => notifyActiveTab(settings, { tab: activeTab }),
       fallbackSettings: current,
     });
+  };
 
   toggleEnabled.addEventListener('change', () => {
     current.enabled = toggleEnabled.checked;
@@ -365,6 +389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   toggleCompanion.addEventListener('change', () => {
     current.companionEnabled = toggleCompanion.checked;
+    syncCompanionControls(current.companionEnabled);
     syncPreview(current);
     persistSettings({ companionEnabled: current.companionEnabled });
   });
@@ -372,8 +397,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnToggleVoice?.addEventListener('click', () => {
     current.companionVoice = current.companionVoice === false;
     const isVoice = current.companionVoice;
-    btnToggleVoice.textContent = isVoice ? '🔊 Voice: ON' : '🔇 Voice: MUTE';
-    btnToggleVoice.classList.toggle('is-muted', !isVoice);
+    setVoiceLabel(isVoice);
     persistSettings({ companionVoice: isVoice });
   });
 
@@ -393,15 +417,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  const sliderSaveQueue = createSliderSaveQueue({
-    save: saveSettings,
-    delayMs: 100,
-  });
-
   const scheduleSliderSave = (partial) => {
     sliderSaveQueue.schedule(partial);
     void notifyActiveTab(current, {
       beforeInject: () => sliderSaveQueue.flush(),
+      tab: activeTab,
     });
   };
 
@@ -452,6 +472,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     await sliderSaveQueue.flush();
     const updated = await resetFineTuneSettings();
     syncUI(updated);
-    await notifyActiveTab(updated);
+    await notifyActiveTab(updated, { tab: activeTab });
   });
 });

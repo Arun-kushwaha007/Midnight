@@ -29,13 +29,6 @@ let activeAudio = null;
 let sharedAudioCtx = null;
 let activeUtterance = null;
 
-// Warm up Chromium's asynchronous voice list early when available.
-try {
-  globalThis.speechSynthesis?.getVoices?.();
-} catch {
-  // Ignore if speechSynthesis is restricted.
-}
-
 function cancelActiveUtterance() {
   if (!activeUtterance) return;
   activeUtterance = null;
@@ -163,6 +156,13 @@ function fallbackSpeech(buddy, quoteIndex) {
 export function playCompanionAudio(buddy, quoteIndex = 0, voiceEnabled = true) {
   stopCompanionAudio();
   if (!voiceEnabled || !buddy) return;
+
+  // Warm up Chromium's asynchronous voice list lazily when voice playback is requested.
+  try {
+    globalThis.speechSynthesis?.getVoices?.();
+  } catch {
+    // Ignore if speechSynthesis is restricted.
+  }
 
   const audioList = buddy.audioList?.length
     ? buddy.audioList

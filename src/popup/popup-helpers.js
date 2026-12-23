@@ -1,4 +1,5 @@
 import { boostContrastForDarkBg } from '../utils/color.js';
+import { normalizeDomain } from '../utils/frame-utils.js';
 
 const RESTRICTED_PREFIXES = [
   'chrome://',
@@ -6,6 +7,9 @@ const RESTRICTED_PREFIXES = [
   'edge://',
   'chrome-extension://',
   'moz-extension://',
+  'safari-extension://',
+  'safari-web-extension://',
+  'safari://',
   'view-source:',
   'devtools://',
   'brave://',
@@ -15,6 +19,12 @@ const RESTRICTED_PREFIXES = [
   'https://chromewebstore.google.com',
   'https://chrome.google.com/webstore',
   'https://addons.mozilla.org',
+  'https://addons.opera.com',
+  'https://microsoftedge.microsoft.com/addons',
+  'data:',
+  'blob:',
+  'javascript:',
+  'ftp://',
 ];
 
 export const SHORT_NAMES = {
@@ -30,15 +40,21 @@ export const SHORT_NAMES = {
   bladerunner: 'Blade', arrakis: 'Arrakis', gotham: 'Gotham',
 };
 
+function normalizeSiteEntry(entry) {
+  return entry === 'file://' ? 'file://' : normalizeDomain(String(entry));
+}
+
 export function isRestrictedUrl(url) {
-  return typeof url === 'string' && RESTRICTED_PREFIXES.some((prefix) => url.startsWith(prefix));
+  if (typeof url !== 'string') return false;
+  const normalized = url.trim().toLowerCase();
+  return RESTRICTED_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
 export function getSiteKey(url) {
   if (typeof url !== 'string' || !url || isRestrictedUrl(url)) return '';
-  if (url.startsWith('file://')) return 'file://';
+  if (url.trim().toLowerCase().startsWith('file://')) return 'file://';
   try {
-    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+    return normalizeDomain(new URL(url).hostname);
   } catch {
     return '';
   }
@@ -46,26 +62,23 @@ export function getSiteKey(url) {
 
 export function isHostInList(list, siteKey) {
   if (!siteKey || !Array.isArray(list)) return false;
-  const normalizedTarget = siteKey === 'file://' ? 'file://' : siteKey.toLowerCase().replace(/^www\./, '');
-  return list.some(
-    (entry) => (entry === 'file://' ? 'file://' : String(entry).toLowerCase().replace(/^www\./, '')) === normalizedTarget
-  );
+  const normalizedTarget = normalizeSiteEntry(siteKey);
+  if (!normalizedTarget) return false;
+  return list.some((entry) => normalizeSiteEntry(entry) === normalizedTarget);
 }
 
 export function removeHostFromList(list, siteKey) {
   if (!Array.isArray(list)) return [];
-  const normalizedTarget = siteKey === 'file://' ? 'file://' : siteKey.toLowerCase().replace(/^www\./, '');
-  return list.filter(
-    (entry) => (entry === 'file://' ? 'file://' : String(entry).toLowerCase().replace(/^www\./, '')) !== normalizedTarget
-  );
+  const normalizedTarget = normalizeSiteEntry(siteKey);
+  return list.filter((entry) => normalizeSiteEntry(entry) !== normalizedTarget);
 }
 
 export function formatSiteLabel(url) {
   if (!url) return 'Ready';
   if (isRestrictedUrl(url)) return 'Browser UI';
-  if (url.startsWith('file://')) return 'Local file';
+  if (url.trim().toLowerCase().startsWith('file://')) return 'Local file';
   try {
-    return new URL(url).hostname.replace(/^www\./, '') || 'Webpage';
+    return normalizeDomain(new URL(url).hostname) || 'Webpage';
   } catch {
     return 'Webpage';
   }
@@ -94,9 +107,9 @@ export async function getPageStatus(tabId) {
 
 const pendingInjections = new Map();
 
-export async function notifyActiveTab(settings, { beforeInject } = {}) {
+export async function notifyActiveTab(settings, { beforeInject, tab: providedTab } = {}) {
   const api = globalThis.browser ?? globalThis.chrome;
-  const tab = await getActiveTab();
+  const tab = providedTab?.id ? providedTab : await getActiveTab();
   if (!tab?.id || isRestrictedUrl(tab.url)) return;
   try {
     await api.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings });
@@ -152,7 +165,8 @@ export function createThemeButton(theme) {
 
 export function applyPopupTheme(theme) {
   const root = document.documentElement.style;
-  const accessibleMuted = boostContrastForDarkBg(theme.textMuted, theme.surface, 4.5) ?? theme.textMuted;
+  let accessibleMuted = boostContrastForDarkBg(theme.textMuted, theme.surface, 4.5) ?? theme.textMuted;
+  accessibleMuted = boostContrastForDarkBg(accessibleMuted, theme.surfaceAlt, 4.5) ?? accessibleMuted;
   root.setProperty('--ui-bg', theme.bg);
   root.setProperty('--ui-surface', theme.surface);
   root.setProperty('--ui-surface-alt', theme.surfaceAlt);

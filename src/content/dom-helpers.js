@@ -1,15 +1,31 @@
 import { themeToCssVars } from '../themes.js';
 import {
   parseColor,
+  compositeOver,
   getRelativeLuminance,
   boostContrastForDarkBg,
   isSaturatedColor,
   hasLightGradient,
 } from '../utils/color.js';
 import { needsPageFilter, isMidnightVarsOnlyChange, styleChangedOutsideColor, SVG_NAMESPACE, markSelfStyle, hasLightSurface, findLightBadge, findBgRole } from './adapt.js';
+import {
+  EARLY_STYLE_ID,
+  ENGINE_STYLE_ID,
+  isTopFrame,
+  normalizeDomain,
+  getFrameHostnames,
+  isSiteInList,
+} from '../utils/frame-utils.js';
 
-export const EARLY_STYLE_ID = 'midnight-early-style';
-export const ENGINE_STYLE_ID = 'midnight-engine-style';
+export {
+  EARLY_STYLE_ID,
+  ENGINE_STYLE_ID,
+  isTopFrame,
+  normalizeDomain,
+  getFrameHostnames,
+  isSiteInList,
+};
+
 export const FILTER_OVERLAY_ID = 'midnight-filter-overlay';
 export const BUDDY_ID = 'midnight-anime-buddy';
 
@@ -31,76 +47,6 @@ export const MIDNIGHT_ATTRS = [
 
 const ALREADY_DARK_LUMINANCE = 0.18;
 
-/**
- * Return true when executing in the top-level browsing context (not an iframe).
- * @returns {boolean}
- */
-export function isTopFrame() {
-  try {
-    return globalThis.window === globalThis.top;
-  } catch {
-    return false;
-  }
-}
-
-/** Strip an optional leading `www.` prefix from a hostname.
- * @param {string} host
- * @returns {string}
- */
-export function normalizeDomain(host) {
-  return typeof host === 'string' ? host.trim().toLowerCase().replace(/^www\./, '') : '';
-}
-
-/**
- * Collect relevant hostnames for the current frame (and top/ancestor frame when in an iframe).
- * Includes `'file://'` for local file documents so per-site toggles work on local files.
- * @returns {string[]}
- */
-export function getFrameHostnames() {
-  const hosts = new Set();
-  if (globalThis.location?.protocol === 'file:') {
-    hosts.add('file://');
-  }
-  const selfHost = normalizeDomain(globalThis.location?.hostname);
-  if (selfHost) hosts.add(selfHost);
-
-  try {
-    if (globalThis.top?.location?.protocol === 'file:') hosts.add('file://');
-    const topHost = normalizeDomain(globalThis.top?.location?.hostname);
-    if (topHost) hosts.add(topHost);
-  } catch {
-    // Cross-origin top frame: fall back to ancestorOrigins / referrer below.
-  }
-
-  try {
-    const origin = globalThis.location?.ancestorOrigins?.[0];
-    if (origin) {
-      const host = normalizeDomain(new URL(origin).hostname);
-      if (host) hosts.add(host);
-    } else if (!isTopFrame() && globalThis.document?.referrer) {
-      const host = normalizeDomain(new URL(globalThis.document.referrer).hostname);
-      if (host) hosts.add(host);
-    }
-  } catch {
-    // Ignore malformed origin/referrer URLs.
-  }
-
-  return [...hosts];
-}
-
-/**
- * Check whether any hostname for the current frame appears in a domain list (ignoring `www.`).
- * @param {string[] | undefined} list
- * @returns {boolean}
- */
-export function isSiteInList(list) {
-  if (!Array.isArray(list) || list.length === 0) return false;
-  const frameHosts = getFrameHostnames();
-  if (frameHosts.length === 0) return false;
-  const normalizedList = new Set(list.map((item) => (item === 'file://' ? 'file://' : normalizeDomain(item))).filter(Boolean));
-  return frameHosts.some((host) => normalizedList.has(host));
-}
-
 function withMidnightStylesDisabled(doc, fn) {
   const earlyStyle = doc?.getElementById?.(EARLY_STYLE_ID);
   const engineStyle = doc?.getElementById?.(ENGINE_STYLE_ID);
@@ -118,9 +64,20 @@ function withMidnightStylesDisabled(doc, fn) {
   }
 }
 
+function resolveEffectiveBg(bodyBg, htmlBg) {
+  if (bodyBg && bodyBg.a >= 1) return bodyBg;
+  if (htmlBg && htmlBg.a >= 0.25) return bodyBg ? compositeOver(bodyBg, htmlBg) : htmlBg;
+  return bodyBg && bodyBg.a >= 0.25 ? bodyBg : null;
+}
+
+function normalizeColorScheme(value) {
+  const s = (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return s === 'normal' ? '' : s;
+}
+
 /**
- * Inspect html/body computed backgrounds and color-scheme to detect pages that are already dark.
- * Temporarily disables Midnight's injected styles so they do not affect the measurement.
+ * Inspect html/body computed backgrounds, color-scheme, and SPA shell containers to detect
+ * pages that are already dark. Temporarily disables Midnight's injected styles.
  * @returns {boolean}
  */
 export function detectAlreadyDark() {
@@ -137,31 +94,40 @@ export function detectAlreadyDark() {
 
     const bodyBg = bodyStyle ? parseColor(bodyStyle.backgroundColor) : null;
     const htmlBg = htmlStyle ? parseColor(htmlStyle.backgroundColor) : null;
-    const effectiveBg =
-      bodyBg && bodyBg.a >= 0.25
-        ? bodyBg
-        : htmlBg && htmlBg.a >= 0.25
-          ? htmlBg
-          : null;
+    const effectiveBg = resolveEffectiveBg(bodyBg, htmlBg);
 
     if (effectiveBg) {
       return getRelativeLuminance(effectiveBg) < ALREADY_DARK_LUMINANCE;
     }
 
-    const colorScheme = (bodyStyle?.colorScheme || htmlStyle?.colorScheme || '').trim().toLowerCase();
+    const colorScheme =
+      normalizeColorScheme(bodyStyle?.colorScheme) || normalizeColorScheme(htmlStyle?.colorScheme);
     if (colorScheme === 'dark' || colorScheme === 'only dark') {
       return true;
+    }
+
+    const shell = doc.querySelector?.('#app, #root, main');
+    if (shell) {
+      const shellBg = parseColor(win.getComputedStyle(shell)?.backgroundColor);
+      if (shellBg && shellBg.a >= 0.25) {
+        return getRelativeLuminance(shellBg) < ALREADY_DARK_LUMINANCE;
+      }
     }
 
     if (!isTopFrame()) {
       try {
         const parentDoc = globalThis.parent?.document;
         const parentRoot = parentDoc?.documentElement;
-        if (parentDoc && parentRoot && !parentDoc.getElementById(ENGINE_STYLE_ID)) {
+        if (
+          parentDoc &&
+          parentRoot &&
+          !parentDoc.getElementById(ENGINE_STYLE_ID) &&
+          !parentDoc.getElementById(EARLY_STYLE_ID)
+        ) {
           const pWin = parentDoc.defaultView ?? globalThis.parent;
           const pBodyBg = parentDoc.body ? parseColor(pWin?.getComputedStyle?.(parentDoc.body)?.backgroundColor) : null;
           const pHtmlBg = parseColor(pWin?.getComputedStyle?.(parentRoot)?.backgroundColor);
-          const pEff = pBodyBg && pBodyBg.a >= 0.25 ? pBodyBg : pHtmlBg && pHtmlBg.a >= 0.25 ? pHtmlBg : null;
+          const pEff = resolveEffectiveBg(pBodyBg, pHtmlBg);
           if (pEff && getRelativeLuminance(pEff) < ALREADY_DARK_LUMINANCE) {
             return true;
           }

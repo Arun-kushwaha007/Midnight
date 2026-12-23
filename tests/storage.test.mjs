@@ -261,4 +261,92 @@ describe('Storage Utility', () => {
     assert.equal(settings.themeId, 'nord');
     assert.equal('__midnightUseLocal' in settings, false);
   });
+
+  it('does not poison fallbackStorages when both sync.set and local.set fail', async () => {
+    let syncGetCalls = 0;
+    const syncMemory = { enabled: true, themeId: 'nord', contrast: 112 };
+
+    globalThis.chrome = {
+      storage: {
+        sync: {
+          get: async (defaults) => {
+            syncGetCalls += 1;
+            return { ...defaults, ...syncMemory };
+          },
+          set: async () => {
+            throw new Error('Sync quota exceeded');
+          },
+        },
+        local: {
+          get: async (defaults) => ({ ...defaults }),
+          set: async () => {
+            throw new Error('Local storage quota exceeded');
+          },
+        },
+      },
+    };
+
+    await assert.rejects(() => saveSettings({ contrast: 120 }), /Local storage quota exceeded/);
+
+    const callsBeforeRead = syncGetCalls;
+    const settings = await getSettings();
+    assert.equal(syncGetCalls, callsBeforeRead + 1);
+    assert.equal(settings.themeId, 'nord');
+    assert.equal(settings.contrast, 112);
+  });
+
+  it('sanitizes invalid primitive types, clamps numeric bounds, and filters non-string site entries', async () => {
+    globalThis.chrome = {
+      storage: {
+        sync: {
+          get: async () => ({
+            enabled: 'yes',
+            companionEnabled: 1,
+            companionVoice: 'true',
+            contrast: 'bad',
+            brightness: 10,
+            mediaDim: 150,
+            sepia: Number.NaN,
+            companionSize: Number.POSITIVE_INFINITY,
+            themeId: 42,
+            companionId: '',
+            companionPosition: null,
+            disabledSites: ['ok.com', 123, null, '  '],
+            forcedSites: ['force.example', false, undefined, ''],
+          }),
+          set: async (items) => items,
+        },
+      },
+    };
+
+    const settings = await getSettings();
+    assert.equal(settings.enabled, false);
+    assert.equal(settings.companionEnabled, true);
+    assert.equal(settings.companionVoice, true);
+    assert.equal(settings.contrast, 100);
+    assert.equal(settings.brightness, 50);
+    assert.equal(settings.mediaDim, 100);
+    assert.equal(settings.sepia, 0);
+    assert.equal(settings.companionSize, 68);
+    assert.equal(settings.themeId, 'dracula');
+    assert.equal(settings.companionId, 'auto');
+    assert.equal(settings.companionPosition, 'bottom-right');
+    assert.deepEqual(settings.disabledSites, ['ok.com']);
+    assert.deepEqual(settings.forcedSites, ['force.example']);
+
+    // Also verify upper bound clamping for contrast
+    globalThis.chrome.storage.sync.get = async () => ({
+      contrast: 999,
+      brightness: 999,
+      mediaDim: 10,
+      sepia: 999,
+      companionSize: 200,
+    });
+    const clamped = await getSettings();
+    assert.equal(clamped.contrast, 150);
+    assert.equal(clamped.brightness, 150);
+    assert.equal(clamped.mediaDim, 50);
+    assert.equal(clamped.sepia, 100);
+    assert.equal(clamped.companionSize, 96);
+  });
 });

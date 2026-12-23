@@ -102,9 +102,16 @@ function createManifest(commonManifest, target) {
           use_dynamic_url: true,
         }))
       : undefined;
+    const contentScripts = Array.isArray(commonManifest.content_scripts)
+      ? commonManifest.content_scripts.map((entry) => ({
+          ...entry,
+          match_origin_as_fallback: true,
+        }))
+      : undefined;
 
     return {
       ...commonManifest,
+      ...(contentScripts ? { content_scripts: contentScripts } : {}),
       ...(war ? { web_accessible_resources: war } : {}),
       background: {
         service_worker: 'src/background.js',

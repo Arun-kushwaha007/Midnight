@@ -64,6 +64,32 @@ describe('parseColor', () => {
     assert.equal(parseColor('rgba(0, 0, 0, 0)'), null);
     assert.equal(parseColor('invalid'), null);
   });
+
+  it('parses grad angles before rad in hsl() and oklch()', () => {
+    assert.deepEqual(parseColor('hsl(200grad 100% 50%)'), parseColor('hsl(180deg 100% 50%)'));
+    assert.deepEqual(parseColor('oklch(50% 50% 200grad)'), parseColor('oklch(50% 50% 180deg)'));
+  });
+
+  it('rejects mixed comma/slash syntax, trailing/empty comma items, and returns null for / none alpha', () => {
+    assert.equal(parseColor('rgb(255, 255, 255 / 0.5)'), null);
+    assert.equal(parseColor('rgb(255, 255, 255, )'), null);
+    assert.equal(parseColor('rgb(255,,0)'), null);
+    assert.equal(parseColor('rgb(255 255 255 / )'), null);
+    assert.equal(parseColor('rgb(255 255 255 / none)'), null);
+  });
+
+  it('parses core CSS named colors', () => {
+    assert.deepEqual(parseColor('black'), { r: 0, g: 0, b: 0, a: 1 });
+    assert.deepEqual(parseColor('white'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('rebeccapurple'), { r: 102, g: 51, b: 153, a: 1 });
+    assert.deepEqual(parseColor('gray'), { r: 128, g: 128, b: 128, a: 1 });
+    assert.deepEqual(parseColor('grey'), { r: 128, g: 128, b: 128, a: 1 });
+    assert.deepEqual(parseColor('midnightblue'), { r: 25, g: 25, b: 112, a: 1 });
+    assert.deepEqual(parseColor('whitesmoke'), { r: 245, g: 245, b: 245, a: 1 });
+    assert.deepEqual(parseColor('orange'), { r: 255, g: 165, b: 0, a: 1 });
+    assert.deepEqual(parseColor('aliceblue'), { r: 240, g: 248, b: 255, a: 1 });
+    assert.equal(parseColor('notacolor'), null);
+  });
 });
 
 describe('getRelativeLuminance', () => {
@@ -73,6 +99,13 @@ describe('getRelativeLuminance', () => {
 
     const blackLum = getRelativeLuminance({ r: 0, g: 0, b: 0 });
     assert.equal(blackLum, 0);
+  });
+
+  it('uses WCAG 2.1 linear threshold 0.04045', () => {
+    const c = 0.04 * 255; // 10.2 -> srgb = 0.04, strictly between 0.03928 and 0.04045
+    const expected = 0.04 / 12.92;
+    const actual = getRelativeLuminance({ r: c, g: c, b: c });
+    assert.ok(Math.abs(actual - expected) < 1e-12);
   });
 });
 
@@ -139,9 +172,26 @@ describe('isSaturatedColor and hasLightGradient', () => {
   it('detects light CSS gradients while ignoring url() images, text-clipped, and dark gradients', () => {
     assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #f1f5f9)'), true);
     assert.equal(hasLightGradient('linear-gradient(to bottom, rgb(255 255 255), oklch(0.95 0 0))'), true);
+    assert.equal(hasLightGradient('linear-gradient(to bottom right, #fff 0%, rgb(245 245 245) 100%)'), true);
+    assert.equal(hasLightGradient('linear-gradient(rgba(255, 255, 255, 0.9), rgba(240, 240, 240, 0.8))'), true);
+    assert.equal(hasLightGradient('linear-gradient(white, #eee)'), true);
+    assert.equal(hasLightGradient('linear-gradient(transparent, #fff)'), true);
+    assert.equal(hasLightGradient('linear-gradient(rgb(255 255 255 / none), #fff)'), true);
+    assert.equal(hasLightGradient('linear-gradient(rgb(255 255 255 / none), transparent)'), false);
     assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #f1f5f9)', { backgroundClip: 'text' }), false);
     assert.equal(hasLightGradient('linear-gradient(to bottom, #ffffff, #000000)'), false);
     assert.equal(hasLightGradient('linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.7)), url(hero.jpg)'), false);
     assert.equal(hasLightGradient('linear-gradient(135deg, #1e1b4b, #312e81)'), false);
+  });
+
+  it('bails out on dark named colors, unparseable stops, var(), color-mix(), and unsupported color functions in gradients', () => {
+    assert.equal(hasLightGradient('linear-gradient(black, #f0f0f0)'), false);
+    assert.equal(hasLightGradient('linear-gradient(rebeccapurple, #fff)'), false);
+    assert.equal(hasLightGradient('linear-gradient(color(display-p3 0 0 0), #fff)'), false);
+    assert.equal(hasLightGradient('linear-gradient(lab(10% 0 0), #fff)'), false);
+    assert.equal(hasLightGradient('linear-gradient(#fff, var(--dark))'), false);
+    assert.equal(hasLightGradient('linear-gradient(color-mix(in srgb, black, #fff), #fff)'), false);
+    assert.equal(hasLightGradient('linear-gradient(#12345, #fff)'), false);
+    assert.equal(hasLightGradient('linear-gradient(rgba(0,0,0,0.5), #fff)'), false);
   });
 });

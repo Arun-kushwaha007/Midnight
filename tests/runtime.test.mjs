@@ -25,12 +25,23 @@ describe('Popup helpers & accessibility', () => {
     assert.equal(isRestrictedUrl('view-source:https://example.com'), true);
     assert.equal(isRestrictedUrl('devtools://devtools/bundled/inspector.html'), true);
     assert.equal(isRestrictedUrl('brave://settings'), true);
+    assert.equal(isRestrictedUrl('CHROME://settings'), true);
+    assert.equal(isRestrictedUrl('  Edge://flags '), true);
+    assert.equal(isRestrictedUrl('data:text/html,hi'), true);
+    assert.equal(isRestrictedUrl('blob:https://example.com/1'), true);
+    assert.equal(isRestrictedUrl('safari-extension://abc'), true);
+    assert.equal(isRestrictedUrl('safari-web-extension://abc'), true);
+    assert.equal(isRestrictedUrl('safari://settings'), true);
+    assert.equal(isRestrictedUrl('https://addons.opera.com/en/'), true);
+    assert.equal(isRestrictedUrl('https://microsoftedge.microsoft.com/addons/'), true);
+    assert.equal(isRestrictedUrl('javascript:void(0)'), true);
+    assert.equal(isRestrictedUrl('ftp://files.example.com'), true);
     assert.equal(isRestrictedUrl('https://www.Example.COM/docs'), false);
 
-    assert.equal(getSiteKey('https://www.Example.COM/docs'), 'example.com');
+    assert.equal(getSiteKey('https://www.www.Example.COM./docs'), 'example.com');
     assert.equal(getSiteKey('file:///C:/Users/demo/index.html'), 'file://');
-    assert.equal(getSiteKey('chrome://extensions'), '');
-    assert.equal(isHostInList(['www.example.com'], 'example.com'), true);
+    assert.equal(getSiteKey('CHROME://extensions'), '');
+    assert.equal(isHostInList(['www.www.example.com.'], 'example.com'), true);
     assert.equal(isHostInList(['file://'], 'file://'), true);
   });
 
@@ -95,9 +106,175 @@ describe('Background badge & deduplicated sync', () => {
     await storageListener();
     assert.equal(sentMessages, 0);
   });
+
+  it('targets tabId, handles restricted URLs, sets badge text color, guards onInstalled, and filters storage.onChanged', async () => {
+    const badgeCalls = { text: [], bg: [], fg: [] };
+    let syncSetCalls = 0;
+    let localSetCalls = 0;
+    let installedListener = null;
+    let storageListener = null;
+    let activatedListener = null;
+    let updatedListener = null;
+
+    globalThis.chrome = {
+      action: {
+        setBadgeText: async (payload) => { badgeCalls.text.push(payload); },
+        setBadgeBackgroundColor: async (payload) => { badgeCalls.bg.push(payload); },
+        setBadgeTextColor: async (payload) => { badgeCalls.fg.push(payload); },
+      },
+      runtime: {
+        onInstalled: { addListener: (fn) => { installedListener = fn; } },
+      },
+      tabs: {
+        query: async () => [{ id: 7, active: true, url: 'https://example.com' }],
+        get: async (id) => ({ id, url: 'https://activated.example' }),
+        sendMessage: async () => {},
+      },
+      storage: {
+        sync: {
+          get: async (d) => ({ ...d, enabled: true, themeId: 'dracula', disabledSites: [] }),
+          set: async () => { syncSetCalls += 1; },
+        },
+        local: {
+          get: async (d) => ({ ...d }),
+          set: async () => { localSetCalls += 1; },
+        },
+        onChanged: { addListener: (fn) => { storageListener = fn; } },
+      },
+    };
+    globalThis.chrome.tabs.onActivated = { addListener: (fn) => { activatedListener = fn; } };
+    globalThis.chrome.tabs.onUpdated = { addListener: (fn) => { updatedListener = fn; } };
+
+    const { updateBadge } = await import(`../src/background.js?t=${Date.now()}_badge`);
+
+    await updateBadge({ enabled: true, themeId: 'dracula', disabledSites: [] }, 'chrome://settings', 42);
+    assert.deepEqual(badgeCalls.text.at(-1), { text: 'OFF', tabId: 42 });
+    assert.deepEqual(badgeCalls.fg.at(-1), { color: '#ffffff', tabId: 42 });
+
+    await updateBadge({ enabled: true, themeId: 'dracula', disabledSites: [] }, 'https://example.com', 42);
+    assert.deepEqual(badgeCalls.text.at(-1), { text: 'ON', tabId: 42 });
+    assert.deepEqual(badgeCalls.fg.at(-1), { color: '#000000', tabId: 42 });
+
+    await activatedListener({ tabId: 9 });
+    assert.deepEqual(badgeCalls.text.at(-1), { text: 'ON', tabId: 9 });
+
+    await updatedListener(11, { status: 'complete' }, { active: true, url: 'https://updated.example' });
+    assert.deepEqual(badgeCalls.text.at(-1), { text: 'ON', tabId: 11 });
+
+    await installedListener({ reason: 'update' });
+    assert.equal(syncSetCalls, 0);
+    assert.equal(localSetCalls, 0);
+
+    await installedListener({ reason: 'install' });
+    assert.equal(syncSetCalls, 1);
+
+    const beforeFiltered = badgeCalls.text.length;
+    await storageListener({ foo: { newValue: 1 } }, 'session');
+    await storageListener({ __midnightUseLocal: { newValue: true } }, 'local');
+    assert.equal(badgeCalls.text.length, beforeFiltered);
+
+    await storageListener({ enabled: { newValue: true } }, 'sync');
+    assert.equal(badgeCalls.text.length, beforeFiltered + 1);
+  });
+
+  it('does not tag stale tabId when tabs.get rejects in tabs.onActivated', async () => {
+    const badgeCalls = [];
+    let activatedListener = null;
+
+    globalThis.chrome = {
+      action: {
+        setBadgeText: async (payload) => { badgeCalls.push(payload); },
+        setBadgeBackgroundColor: async () => {},
+      },
+      tabs: {
+        query: async () => [{ id: 7, active: true, url: 'https://example.com' }],
+        get: async (id) => {
+          throw new Error(`No tab with id: ${id}`);
+        },
+        onActivated: { addListener: (fn) => { activatedListener = fn; } },
+      },
+      storage: {
+        local: {
+          get: async (d) => ({ ...d, enabled: true, themeId: 'dracula', disabledSites: [] }),
+        },
+      },
+    };
+
+    await import(`../src/background.js?t=${Date.now()}_stale_tab`);
+    assert.equal(typeof activatedListener, 'function');
+
+    const staleId = 999;
+    await activatedListener({ tabId: staleId });
+
+    assert.ok(badgeCalls.length > 0);
+    assert.equal(badgeCalls.some((call) => call.tabId === staleId), false);
+    assert.deepEqual(badgeCalls.at(-1), { text: 'ON', tabId: 7 });
+  });
+
+  it('filters early.js storage.onChanged to sync/local and ignores __midnightUseLocal-only changes', async () => {
+    let storageListener = null;
+    let syncGetCalls = 0;
+
+    globalThis.chrome = {
+      storage: {
+        sync: {
+          get: async (d) => {
+            syncGetCalls += 1;
+            return { ...d, enabled: false };
+          },
+        },
+        local: {
+          get: async (d) => ({ ...d, __midnightUseLocal: false }),
+        },
+        onChanged: { addListener: (fn) => { storageListener = fn; } },
+      },
+      runtime: { onMessage: { addListener: () => {} } },
+    };
+    delete globalThis.document;
+
+    await import(`../src/content/early.js?t=${Date.now()}_filter`);
+    assert.equal(typeof storageListener, 'function');
+
+    storageListener({ enabled: { newValue: true } }, 'session');
+    storageListener({ __midnightUseLocal: { newValue: true } }, 'local');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(syncGetCalls, 0);
+
+    storageListener({ enabled: { newValue: true } }, 'sync');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(syncGetCalls, 1);
+  });
 });
 
 describe('Audio & companion viewport clamping', () => {
+  it('does not call speechSynthesis.getVoices() at module load', async () => {
+    let getVoicesCalls = 0;
+    globalThis.speechSynthesis = {
+      getVoices: () => {
+        getVoicesCalls += 1;
+        return [];
+      },
+      cancel: () => {},
+      speak: () => {},
+    };
+    globalThis.SpeechSynthesisUtterance = class {
+      constructor(t) { this.text = t; }
+    };
+
+    const audioMod = await import(`../src/utils/audio.js?t=${Date.now()}_lazy`);
+    assert.equal(getVoicesCalls, 0);
+
+    // Calling with voiceEnabled=false must not warm voices either.
+    audioMod.playCompanionAudio({ id: 'miku' }, 0, false);
+    assert.equal(getVoicesCalls, 0);
+
+    // Calling with voiceEnabled=true and a buddy warms lazily.
+    audioMod.playCompanionAudio({ id: 'miku', japanese: [] }, 0, true);
+    assert.equal(getVoicesCalls, 1);
+
+    delete globalThis.speechSynthesis;
+    delete globalThis.SpeechSynthesisUtterance;
+  });
   it('reuses a single AudioContext across chime calls and ignores AbortError', async () => {
     let ctxCreated = 0;
     let speechSpoken = 0;
@@ -261,13 +438,20 @@ describe('Build output integrity', () => {
     const occurrences = engineCode.split('#midnight-filter-overlay').length - 1;
     assert.equal(occurrences, 1);
 
+    const earlyCode = fs.readFileSync('dist/chrome/src/content/early.js', 'utf8');
+    assert.ok(Buffer.byteLength(earlyCode, 'utf8') < 25000);
+    assert.equal(earlyCode.includes('classifyElement'), false);
+    assert.equal(earlyCode.includes('hasLightGradient'), false);
+
     const chromeManifest = JSON.parse(fs.readFileSync('dist/chrome/manifest.json', 'utf8'));
     assert.equal(chromeManifest.web_accessible_resources[0].use_dynamic_url, true);
+    assert.ok(chromeManifest.content_scripts.every((entry) => entry.match_origin_as_fallback === true));
 
     const firefoxManifest = JSON.parse(fs.readFileSync('dist/firefox/manifest.json', 'utf8'));
     for (const built of [chromeManifest, firefoxManifest]) {
       assert.deepEqual(Object.keys(built.commands), ['toggle-site', 'cycle-theme']);
     }
     assert.equal(firefoxManifest.web_accessible_resources[0].use_dynamic_url, undefined);
+    assert.ok(firefoxManifest.content_scripts.every((entry) => entry.match_origin_as_fallback === undefined));
   });
 });

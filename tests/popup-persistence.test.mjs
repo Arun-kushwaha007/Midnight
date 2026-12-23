@@ -93,4 +93,31 @@ describe('Popup Persistence Helpers', () => {
 
     assert.deepEqual(events, ['save:start', 'save:end', 'notify:true:true']);
   });
+
+  it('flushing sliderSaveQueue before persistAndNotify preserves pending slider values', async () => {
+    const events = [];
+    const store = { contrast: 100, themeId: 'dracula' };
+    const save = async (partial) => {
+      events.push(`save:${JSON.stringify(partial)}`);
+      Object.assign(store, partial);
+      return { ...store };
+    };
+    const queue = createSliderSaveQueue({ delayMs: 200, save });
+
+    queue.schedule({ contrast: 120 });
+    await queue.flush();
+    await persistAndNotify({
+      partial: { themeId: 'nord' },
+      save,
+      notify: async (settings) => {
+        events.push(`notify:${settings.contrast}:${settings.themeId}`);
+      },
+    });
+
+    assert.deepEqual(events, [
+      'save:{"contrast":120}',
+      'save:{"themeId":"nord"}',
+      'notify:120:nord',
+    ]);
+  });
 });

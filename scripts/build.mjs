@@ -23,7 +23,8 @@ const BUNDLE_ENTRIES = [
   'src/background.js',
 ];
 
-const IMPORT_RE = /^import\s+(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]\s*;?\s*$/gm;
+const IMPORT_RE = /^import\s+(?:[^;]*?\s+from\s+)?['"]([^'"]+)['"]\s*;?\s*$/gm;
+const TOP_LEVEL_DECL_RE = /^(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)\b/gm;
 const EXPORT_DECL_RE = /^export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm;
 const EXPORT_LIST_RE = /^export\s*\{[^}]*\}\s*;?\s*$/gm;
 const EXPORT_DEFAULT_RE = /^export\s+default\s+/gm;
@@ -35,6 +36,7 @@ const EXPORT_DEFAULT_RE = /^export\s+default\s+/gm;
  */
 function bundleToIife(entryRelPath) {
   const visited = new Set();
+  const moduleChunks = [];
 
   /**
    * @param {string} absPath
@@ -68,10 +70,12 @@ function bundleToIife(entryRelPath) {
       .replace(EXPORT_DEFAULT_RE, '')
       .trim();
 
+    moduleChunks.push({ file: path.relative(ROOT, resolved), code: stripped });
     return [...deps, stripped].filter(Boolean).join('\n\n');
   }
 
   let bundled = collect(path.join(ROOT, entryRelPath));
+  assertNoTopLevelCollisions(moduleChunks, entryRelPath);
 
   if (bundled.includes('/* @midnight-css */')) {
     const cssPath = path.join(ROOT, 'src/content/styles.css');
@@ -86,6 +90,19 @@ function bundleToIife(entryRelPath) {
   const output = `(() => {\n'use strict';\n${bundled}\n})();\n`;
   new vm.Script(output, { filename: entryRelPath });
   return output;
+}
+
+function assertNoTopLevelCollisions(moduleChunks, entryRelPath) {
+  const owners = new Map();
+  for (const { file, code } of moduleChunks) {
+    for (const match of code.matchAll(TOP_LEVEL_DECL_RE)) {
+      const name = match[1];
+      if (owners.has(name) && owners.get(name) !== file) {
+        throw new Error(`Bundle collision in ${entryRelPath}: "${name}" declared in both ${owners.get(name)} and ${file}`);
+      }
+      owners.set(name, file);
+    }
+  }
 }
 
 /**
@@ -128,6 +145,9 @@ function createManifest(commonManifest, target) {
       gecko: {
         id: 'midnight@ak.project',
         strict_min_version: '109.0',
+        data_collection_permissions: {
+          required: ['none'],
+        },
       },
     },
   };

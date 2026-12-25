@@ -35,6 +35,8 @@ function crc32(buf) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+const PRECOMPRESSED_EXTS = new Set(['.png', '.mp3', '.jpg', '.jpeg', '.webp', '.ogg', '.opus', '.woff2', '.zip']);
+
 /**
  * Collect all files inside a directory with POSIX forward-slash relative paths.
  * @param {string} baseDir
@@ -43,7 +45,9 @@ function crc32(buf) {
 function collectFiles(baseDir) {
   const results = [];
   function walk(currentDir) {
-    for (const entry of fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
       const absPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
         walk(absPath);
@@ -70,7 +74,11 @@ function createZipArchive(sourceDir, outZipPath) {
 
   for (const { absPath, zipPath } of files) {
     const raw = fs.readFileSync(absPath);
-    const compressed = zlib.deflateRawSync(raw, { level: 9 });
+    const ext = path.extname(zipPath).toLowerCase();
+    const deflated = PRECOMPRESSED_EXTS.has(ext) ? null : zlib.deflateRawSync(raw, { level: 9 });
+    const useDeflate = deflated !== null && deflated.length < raw.length;
+    const payload = useDeflate ? deflated : raw;
+    const method = useDeflate ? 8 : 0;
     const nameBuf = Buffer.from(zipPath, 'utf8');
     const sum = crc32(raw);
 
@@ -78,27 +86,27 @@ function createZipArchive(sourceDir, outZipPath) {
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x0800, 6);
-    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(method, 8);
     local.writeUInt16LE(0, 10);
     local.writeUInt16LE(0x5421, 12);
     local.writeUInt32LE(sum, 14);
-    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(payload.length, 18);
     local.writeUInt32LE(raw.length, 22);
     local.writeUInt16LE(nameBuf.length, 26);
     local.writeUInt16LE(0, 28);
 
-    localParts.push(local, nameBuf, compressed);
+    localParts.push(local, nameBuf, payload);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(0x0314, 4);
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(0x0800, 8);
-    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(method, 10);
     central.writeUInt16LE(0, 12);
     central.writeUInt16LE(0x5421, 14);
     central.writeUInt32LE(sum, 16);
-    central.writeUInt32LE(compressed.length, 20);
+    central.writeUInt32LE(payload.length, 20);
     central.writeUInt32LE(raw.length, 24);
     central.writeUInt16LE(nameBuf.length, 28);
     central.writeUInt16LE(0, 30);
@@ -109,7 +117,7 @@ function createZipArchive(sourceDir, outZipPath) {
     central.writeUInt32LE(offset, 42);
 
     centralParts.push(central, nameBuf);
-    offset += local.length + nameBuf.length + compressed.length;
+    offset += local.length + nameBuf.length + payload.length;
   }
 
   const centralSize = centralParts.reduce((acc, buf) => acc + buf.length, 0);

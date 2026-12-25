@@ -176,6 +176,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       img.height = 36;
       img.style.objectFit = 'contain';
       img.style.display = 'block';
+      img.addEventListener('error', () => {
+        if (img.dataset.fallbackApplied === 'true') return;
+        img.dataset.fallbackApplied = 'true';
+        if (!buddy.svg || typeof DOMParser !== 'function') return;
+        const svgDoc = new DOMParser().parseFromString(buddy.svg, 'image/svg+xml');
+        const svgRoot = svgDoc?.documentElement;
+        if (svgRoot?.tagName?.toLowerCase() !== 'svg') return;
+        const imported = document.importNode(svgRoot, true);
+        imported.setAttribute('width', '36');
+        imported.setAttribute('height', '36');
+        img.replaceWith(imported);
+      }, { once: true });
       previewMedia.appendChild(img);
     } else if (buddy?.svg && typeof DOMParser === 'function') {
       const svgDoc = new DOMParser().parseFromString(buddy.svg, 'image/svg+xml');

@@ -39,20 +39,25 @@ Thank you for your interest in contributing to **Midnight**! Whether you are a s
 │   ├── build.mjs            # Builds dist/chrome/ and dist/firefox/
 │   └── package.mjs          # Creates store-ready .zip archives
 ├── src/
-│   ├── background.js        # Badge state & settings broadcast
-│   ├── themes.js            # 29 curated color palettes & CSS token mapper
+│   ├── background.js        # Badge state, keyboard shortcuts & settings sync
+│   ├── themes.js            # 32 curated color palettes & CSS token mapper
 │   ├── content/
+│   │   ├── adapt.js         # Surface, border, filter & mutation helpers
+│   │   ├── companion.js     # Interactive anime companion Shadow DOM UI
+│   │   ├── dom-helpers.js   # Classification, dark-site detection & teardown
 │   │   ├── early.js         # document_start anti-flash token injection
-│   │   ├── engine.js        # DOM styling, contrast boost & companion UI
-│   │   └── styles.css       # Core injected dark-mode & companion styles
-│   ├── popup/               # Extension popup UI (HTML/CSS/JS)
+│   │   ├── engine.js        # Observer loop, Shadow DOM & lifecycle controller
+│   │   └── styles.css       # Core injected dark-mode & print/a11y styles
+│   ├── popup/               # Extension popup UI (popup.html/css/js, helpers, persistence)
 │   ├── utils/
-│   │   ├── audio.js         # Companion voice playback helper
+│   │   ├── audio.js         # Companion voice & chime playback helper
 │   │   ├── buddies.js       # Companion registry & quote metadata
-│   │   ├── color.js         # WCAG luminance & contrast math
-│   │   └── storage.js       # chrome.storage.sync / local wrapper
+│   │   ├── color.js         # CSS Color 4 parsing, WCAG luminance & contrast math
+│   │   ├── frame-utils.js   # Lightweight frame/domain helpers shared with early.js
+│   │   ├── storage.js       # chrome.storage.sync / local wrapper & validation
+│   │   └── themes-community.js # Community-contributed palettes
 │   └── assets/              # Bundled icons, stickers & short voice clips
-└── tests/                   # Node.js built-in unit & readiness tests
+└── tests/                   # Node.js built-in unit tests & visual fixture.html
 ```
 
 ---

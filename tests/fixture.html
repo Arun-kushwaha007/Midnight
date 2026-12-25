@@ -227,10 +227,67 @@
           width="160"
           height="90"
           controls
-          poster="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='90'><rect width='160' height='90' fill='%230f172a'/><text x='50%25' y='52%25' fill='%23ffffff' font-family='sans-serif' font-size='14' text-anchor='middle'>Video</text></svg>"
+          poster="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='90'><rect width='160' height='90' fill='%230f172a'/><text x='80' y='34' fill='%23f8fafc' font-family='sans-serif' font-size='14' font-weight='700' text-anchor='middle'>Video Preview</text></svg>"
         ></video>
       </div>
     </section>
+
+    <section id="modern-css" class="card">
+      <h2>Modern CSS Colors &amp; Gradients</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
+        <div style="padding:12px;border-radius:6px;background:oklch(96% 0.02 90);color:#111;">oklch() light card</div>
+        <div style="padding:12px;border-radius:6px;background:oklab(95% -0.01 0.01);color:#111;">oklab() light card</div>
+        <div style="padding:12px;border-radius:6px;background:color(display-p3 0.96 0.97 0.99);color:#111;">display-p3 light</div>
+        <div style="padding:12px;border-radius:6px;background:color-mix(in srgb,#ffffff 85%,#cbd5e1);color:#111;">color-mix() light</div>
+        <div style="padding:12px;border-radius:6px;background:linear-gradient(#ffffff,#e2e8f0);color:#111;">light linear-gradient</div>
+        <div style="padding:12px;border-radius:6px;background:radial-gradient(circle,#fff,#e2e8f0);color:#111;">light radial-gradient</div>
+        <div style="padding:12px;border-radius:6px;background:conic-gradient(#fff,#e2e8f0,#f8fafc);color:#111;">light conic-gradient</div>
+        <div style="padding:12px;border-radius:6px;background:linear-gradient(black,#f0f0f0);color:#fff;">mixed dark+light (keep)</div>
+      </div>
+    </section>
+
+    <section id="semantics" class="card">
+      <h2>Semantic Diffs, Highlights, Controls &amp; Spoiler</h2>
+      <p>Inline <mark>highlighted search match</mark> and shortcut <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p>
+      <table style="width:100%;border-collapse:collapse;font-family:monospace;font-size:13px;">
+        <tr><td class="blob-code-addition" style="background:#e6ffec;color:#111;padding:4px 8px;">+ const added = true;</td></tr>
+        <tr><td class="blob-code-deletion" style="background:#ffebe9;color:#111;padding:4px 8px;">- const removed = false;</td></tr>
+      </table>
+      <div style="position:relative;margin-top:12px;">
+        <pre><code><button type="button" style="position:absolute;top:8px;right:8px;padding:2px 8px;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:4px;">Copy</button>const diff = "preserved";</code></pre>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:12px;">
+        <input type="submit" value="Submit" style="background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:6px;" />
+        <input type="color" value="#bd93f9" aria-label="Sample color picker" />
+        <img
+          src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='48'><rect width='96' height='48' fill='%23ef4444'/><text x='48' y='29' fill='%23fff' font-size='12' text-anchor='middle'>Spoiler</text></svg>"
+          alt="Blurred spoiler image"
+          width="96"
+          height="48"
+          style="filter:blur(8px);"
+        />
+      </div>
+    </section>
+
+    <section id="i18n-embed" class="card">
+      <h2>RTL, CJK, Shadow DOM &amp; Sandboxed Iframe</h2>
+      <p dir="rtl" lang="ar">مرحبا بكم في اختبار الوضع الليلي مع دعم الاتجاه من اليمين إلى اليسار.</p>
+      <p lang="ja">夜の読書にやさしいダークモード表示テスト（日本語・中文・한국어）。</p>
+      <div id="shadow-host" style="margin:8px 0;"></div>
+      <iframe
+        title="Sandboxed srcdoc frame"
+        sandbox=""
+        srcdoc="<!doctype html><body style='margin:0;padding:8px;font-family:sans-serif;background:#fff;color:#111;'>Sandboxed srcdoc iframe content</body>"
+        style="width:100%;height:46px;border:1px solid #cbd5e1;border-radius:6px;"
+      ></iframe>
+    </section>
   </main>
+  <script>
+    const host = document.getElementById('shadow-host');
+    if (host?.attachShadow) {
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = '<div style="padding:10px;border-radius:6px;background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;">Open Shadow DOM card</div>';
+    }
+  </script>
 </body>
 </html>

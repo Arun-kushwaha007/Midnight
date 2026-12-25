@@ -435,7 +435,8 @@ describe('Build output integrity', () => {
   it('embeds styles.css only once in dist engine.js and sets use_dynamic_url for Chrome', () => {
     execFileSync(process.execPath, ['scripts/build.mjs'], { stdio: 'pipe' });
     const engineCode = fs.readFileSync('dist/chrome/src/content/engine.js', 'utf8');
-    const occurrences = engineCode.split('#midnight-filter-overlay').length - 1;
+    const rawStyles = fs.readFileSync('src/content/styles.css', 'utf8');
+    const occurrences = engineCode.split(JSON.stringify(rawStyles)).length - 1;
     assert.equal(occurrences, 1);
 
     const earlyCode = fs.readFileSync('dist/chrome/src/content/early.js', 'utf8');

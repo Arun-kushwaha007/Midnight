@@ -101,7 +101,7 @@ describe('Background badge & deduplicated sync', () => {
       'https://wikipedia.org',
     );
     assert.equal(badgeText, 'ON');
-    assert.equal(badgeColor, '#bd93f9');
+    assert.equal(badgeColor, getTheme('dracula').accent);
 
     await storageListener();
     assert.equal(sentMessages, 0);

@@ -107,3 +107,34 @@ export function styleChangedOutsideColor(mutation) {
   if (typeof mutation.oldValue !== 'string') return false;
   return withoutColor(mutation.oldValue) !== withoutColor(mutation.target?.getAttribute?.('style'));
 }
+
+const BORDER_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+const SEMANTIC_SURFACE_SELECTOR = '.blob-code-addition, .blob-code-deletion';
+
+/**
+ * True when an element has at least one visible border side with a light border color.
+ * @param {object | null | undefined} style
+ * @returns {boolean}
+ */
+export function hasVisibleLightBorder(style) {
+  if (!style) return false;
+  for (const side of BORDER_SIDES) {
+    const width = parseFloat(style[`border${side}Width`] ?? '');
+    const bStyle = String(style[`border${side}Style`] ?? '').toLowerCase();
+    if (!Number.isFinite(width) || width <= 0 || bStyle === 'none' || bStyle === 'hidden' || !bStyle) continue;
+    const color = parseColor(style[`border${side}Color`]);
+    if (color && color.a >= 0.25 && getRelativeLuminance(color) > 0.40) return true;
+  }
+  return false;
+}
+
+/**
+ * True for semantic highlight/diff elements that should not be flattened to neutral surface bg.
+ * @param {Element} el
+ * @param {string} tag
+ * @returns {boolean}
+ */
+export function isSemanticHighlight(el, tag) {
+  if (tag === 'MARK') return true;
+  return Boolean(el.matches?.(SEMANTIC_SURFACE_SELECTOR));
+}

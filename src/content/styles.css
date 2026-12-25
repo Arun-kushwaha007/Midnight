@@ -17,12 +17,33 @@ html:not([data-midnight-transparent-frame="1"]) body {
   color: var(--midnight-text) !important;
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="color"]):not([type="file"]):not([type="image"]),
 textarea,
 select {
   background-color: var(--midnight-surface) !important;
   color: var(--midnight-text) !important;
-  border-color: var(--midnight-border) !important;
+}
+
+select option {
+  background-color: var(--midnight-surface) !important;
+  color: var(--midnight-text) !important;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:autofill {
+  -webkit-text-fill-color: var(--midnight-text) !important;
+  box-shadow: 0 0 0 100vmax var(--midnight-surface) inset !important;
+}
+
+input:disabled,
+input[readonly],
+textarea:disabled,
+textarea[readonly],
+select:disabled {
+  color: var(--midnight-text-muted) !important;
+  opacity: 0.75;
 }
 
 input::placeholder,
@@ -38,11 +59,13 @@ textarea::placeholder {
 
 [data-midnight-bg="surface"] {
   background-color: var(--midnight-surface) !important;
-  border-color: var(--midnight-border) !important;
 }
 
 [data-midnight-bg="surfaceAlt"] {
   background-color: var(--midnight-surface-alt) !important;
+}
+
+[data-midnight-border="1"] {
   border-color: var(--midnight-border) !important;
 }
 
@@ -58,24 +81,69 @@ textarea::placeholder {
   color: var(--midnight-text-muted) !important;
 }
 
-/* Keep hover feedback on controls whose background Midnight overrides. */
+/* Keep hover feedback without overwriting site elevation shadows or focus rings. */
 :is(a, button, summary, [role="button"], [role="menuitem"], [role="option"], [role="tab"])[data-midnight-bg]:hover {
-  box-shadow: inset 0 0 0 100vmax rgba(255, 255, 255, 0.06) !important;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)) !important;
 }
 
-a[data-midnight-text] {
+a[data-midnight-text]:not([role="button"]):not(.btn):not(.button):not(.badge):not(.pill) {
   color: var(--midnight-link) !important;
 }
 
 pre,
+code {
+  color: var(--midnight-text);
+}
+
+pre,
 code,
-.highlight,
+pre.highlight,
+.highlight:has(> pre, > code),
 .blob-wrapper {
   background-color: var(--midnight-code-bg) !important;
-  border-color: var(--midnight-border) !important;
 }
 
 /* Zero specificity and no !important: a site's own filter (spoiler blur, NSFW mask) wins. */
 :where([data-midnight-media="dim"]) {
-  filter: brightness(var(--midnight-media-dim, 0.9));
+  filter: brightness(var(--midnight-media-dim-compensated, var(--midnight-media-dim, 0.9)));
+}
+
+@media print {
+  :root {
+    color-scheme: light !important;
+  }
+  #midnight-filter-overlay {
+    display: none !important;
+  }
+  html:not([data-midnight-transparent-frame="1"]),
+  html:not([data-midnight-transparent-frame="1"]) body,
+  [data-midnight-bg],
+  pre,
+  code,
+  pre.highlight,
+  .highlight:has(> pre, > code),
+  .blob-wrapper {
+    background: none !important;
+    background-color: transparent !important;
+    color: #000000 !important;
+  }
+  [data-midnight-text] {
+    color: #000000 !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    color-scheme: light dark !important;
+  }
+  #midnight-filter-overlay {
+    display: none !important;
+  }
+  html,
+  body,
+  [data-midnight-bg],
+  [data-midnight-text],
+  [data-midnight-border] {
+    forced-color-adjust: auto;
+  }
 }

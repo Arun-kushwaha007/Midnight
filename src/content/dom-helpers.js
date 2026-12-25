@@ -7,7 +7,7 @@ import {
   isSaturatedColor,
   hasLightGradient,
 } from '../utils/color.js';
-import { needsPageFilter, isMidnightVarsOnlyChange, styleChangedOutsideColor, SVG_NAMESPACE, markSelfStyle, hasLightSurface, findLightBadge, findBgRole } from './adapt.js';
+import { needsPageFilter, isMidnightVarsOnlyChange, styleChangedOutsideColor, SVG_NAMESPACE, markSelfStyle, hasLightSurface, findLightBadge, findBgRole, hasVisibleLightBorder, isSemanticHighlight } from './adapt.js';
 import {
   EARLY_STYLE_ID,
   ENGINE_STYLE_ID,
@@ -33,6 +33,7 @@ const SKIP_TAGS = new Set(['IMG', 'VIDEO', 'CANVAS', 'SVG', 'IFRAME', 'SCRIPT', 
 
 export const MIDNIGHT_ATTRS = [
   'data-midnight-bg',
+  'data-midnight-border',
   'data-midnight-gradient',
   'data-midnight-text',
   'data-midnight-media',
@@ -184,8 +185,14 @@ export function syncFilterOverlay(settings, active) {
   const existing = doc.getElementById(FILTER_OVERLAY_ID);
   if (!needsFilter) {
     existing?.remove();
+    root.style?.removeProperty?.('--midnight-media-dim-compensated');
     return;
   }
+
+  const rawDim = Number(settings?.mediaDim ?? 90) / 100;
+  const rawBright = Math.max(Number(settings?.brightness ?? 100) / 100, 0.5);
+  const compensated = Number(Math.min(1.2, rawDim / rawBright).toFixed(3));
+  root.style?.setProperty?.('--midnight-media-dim-compensated', String(compensated));
 
   if (!existing) {
     const overlay = doc.createElement('div');
@@ -277,6 +284,7 @@ export function cleanupRoot(root, selfStyleTargets) {
   styleEl?.remove();
 
   root.documentElement?.removeAttribute?.('data-midnight-transparent-frame');
+  root.documentElement?.style?.removeProperty?.('--midnight-media-dim-compensated');
   if (typeof root.querySelectorAll !== 'function') return;
   for (const el of root.querySelectorAll('[data-midnight-orig-color]')) {
     restoreElementOrigColor(el, selfStyleTargets);
@@ -337,6 +345,7 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   // Undo Midnight's own color overrides before measuring, so site style changes are seen accurately.
   restoreElementOrigColor(el, selfStyleTargets, true);
   if (el.hasAttribute('data-midnight-bg')) el.removeAttribute('data-midnight-bg');
+  if (el.hasAttribute('data-midnight-border')) el.removeAttribute('data-midnight-border');
   if (el.hasAttribute('data-midnight-gradient')) el.removeAttribute('data-midnight-gradient');
   if (el.hasAttribute('data-midnight-text')) el.removeAttribute('data-midnight-text');
   if (el.hasAttribute('data-midnight-saturated')) el.removeAttribute('data-midnight-saturated');
@@ -369,7 +378,8 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
   const bg = parseColor(style.backgroundColor);
   const lightBg = Boolean(bg && bg.a >= 0.25 && getRelativeLuminance(bg) > 0.40);
   const lightGrad = hasLightGradient(style.backgroundImage, style);
-  if (lightBg || lightGrad) {
+  const keepSemantic = isSemanticHighlight(el, tag);
+  if ((lightBg || lightGrad) && !keepSemantic) {
     const host = el.getRootNode?.()?.host;
     const hasSurfaceAncestor = Boolean(
       el.parentElement?.closest('[data-midnight-bg="surface"]') || host?.closest?.('[data-midnight-bg="surface"]')
@@ -377,6 +387,11 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     el.setAttribute('data-midnight-bg', hasSurfaceAncestor ? 'surfaceAlt' : 'surface');
     if (lightGrad) el.setAttribute('data-midnight-gradient', '1');
   }
+  if (hasVisibleLightBorder(style)) {
+    el.setAttribute('data-midnight-border', '1');
+  }
+  // Keep readable original foreground contrast on preserved semantic highlight/diff backgrounds.
+  if (keepSemantic && (lightBg || lightGrad)) return;
 
   const fg = parseColor(style.color);
   if (fg && fg.a >= 0.1) {

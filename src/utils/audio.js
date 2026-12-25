@@ -26,8 +26,33 @@ const CHIME_FREQS = {
 };
 
 let activeAudio = null;
+let cleanupActiveAudio = null;
 let sharedAudioCtx = null;
 let activeUtterance = null;
+let voicesListenerAttached = false;
+let cachedVoices = [];
+
+function refreshVoices() {
+  try {
+    cachedVoices = globalThis.speechSynthesis?.getVoices?.() ?? [];
+  } catch {
+    cachedVoices = [];
+  }
+  return cachedVoices;
+}
+
+function ensureVoicesListener() {
+  if (voicesListenerAttached) return;
+  try {
+    const synth = globalThis.speechSynthesis;
+    if (synth?.addEventListener) {
+      synth.addEventListener('voiceschanged', refreshVoices);
+      voicesListenerAttached = true;
+    }
+  } catch {
+    // Ignore if speechSynthesis is restricted.
+  }
+}
 
 function cancelActiveUtterance() {
   if (!activeUtterance) return;
@@ -43,14 +68,21 @@ function cancelActiveUtterance() {
  * Stop any currently playing companion audio clip or extension-owned speech synthesis.
  */
 export function stopCompanionAudio() {
+  if (cleanupActiveAudio) {
+    cleanupActiveAudio();
+    cleanupActiveAudio = null;
+  }
   if (activeAudio) {
-    try {
-      activeAudio.pause();
-      activeAudio.currentTime = 0;
-    } catch {
-      // Ignore pause errors.
-    }
+    const audio = activeAudio;
     activeAudio = null;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.removeAttribute?.('src');
+      audio.load?.();
+    } catch {
+      // Ignore pause/reset errors.
+    }
   }
   cancelActiveUtterance();
 }
@@ -91,6 +123,14 @@ export function playAnimeChime(buddyId) {
 
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.onended = () => {
+        try {
+          osc.disconnect?.();
+          gain.disconnect?.();
+        } catch {
+          // Ignore disconnect errors.
+        }
+      };
 
       osc.start(now + idx * 0.05);
       osc.stop(now + idx * 0.05 + 0.33);
@@ -102,6 +142,7 @@ export function playAnimeChime(buddyId) {
 
 /**
  * Speak Japanese text using Web Speech Synthesis API.
+ * Skips speech if voices are loaded and no Japanese voice is available.
  * @param {string} text
  * @param {number} pitch
  */
@@ -109,24 +150,28 @@ export function speakJapanese(text, pitch = 1.3) {
   try {
     if (!globalThis.speechSynthesis) return;
 
+    ensureVoicesListener();
+    const voices = refreshVoices();
+    const jaVoice = voices.find((v) => v.lang === 'ja-JP' || v.lang?.startsWith('ja'));
+    if (voices.length > 0 && !jaVoice) {
+      return;
+    }
+
     cancelActiveUtterance();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ja-JP';
     utterance.pitch = Math.max(0.7, Math.min(2, pitch));
     utterance.rate = 1.05;
     utterance.volume = 0.85;
+    if (jaVoice) {
+      utterance.voice = jaVoice;
+    }
 
     const clearUtterance = () => {
       if (activeUtterance === utterance) activeUtterance = null;
     };
     utterance.onend = clearUtterance;
     utterance.onerror = clearUtterance;
-
-    const voices = globalThis.speechSynthesis.getVoices();
-    const jaVoice = voices.find((v) => v.lang === 'ja-JP' || v.lang.startsWith('ja'));
-    if (jaVoice) {
-      utterance.voice = jaVoice;
-    }
 
     activeUtterance = utterance;
     globalThis.speechSynthesis.speak(utterance);
@@ -158,11 +203,8 @@ export function playCompanionAudio(buddy, quoteIndex = 0, voiceEnabled = true) {
   if (!voiceEnabled || !buddy) return;
 
   // Warm up Chromium's asynchronous voice list lazily when voice playback is requested.
-  try {
-    globalThis.speechSynthesis?.getVoices?.();
-  } catch {
-    // Ignore if speechSynthesis is restricted.
-  }
+  ensureVoicesListener();
+  refreshVoices();
 
   const audioList = buddy.audioList?.length
     ? buddy.audioList
@@ -176,13 +218,46 @@ export function playCompanionAudio(buddy, quoteIndex = 0, voiceEnabled = true) {
       const audio = new Audio(audioUrl);
       audio.volume = 0.95;
       activeAudio = audio;
-      audio.addEventListener('ended', () => {
-        if (activeAudio === audio) activeAudio = null;
-      });
+      let fellBack = false;
+
+      const onEnded = () => {
+        if (activeAudio === audio) {
+          cleanupActiveAudio?.();
+          cleanupActiveAudio = null;
+          activeAudio = null;
+        }
+      };
+      const onError = () => {
+        if (activeAudio !== audio || fellBack) return;
+        fellBack = true;
+        cleanupActiveAudio?.();
+        cleanupActiveAudio = null;
+        activeAudio = null;
+        fallbackSpeech(buddy, quoteIndex);
+      };
+
+      audio.addEventListener('ended', onEnded);
+      audio.addEventListener('error', onError);
+      cleanupActiveAudio = () => {
+        audio.removeEventListener?.('ended', onEnded);
+        audio.removeEventListener?.('error', onError);
+      };
+
       const playPromise = audio.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
-          if (err?.name === 'AbortError' || activeAudio !== audio) return;
+          if (err?.name === 'AbortError' || err?.name === 'NotAllowedError' || activeAudio !== audio || fellBack) {
+            if (err?.name === 'NotAllowedError' && activeAudio === audio) {
+              cleanupActiveAudio?.();
+              cleanupActiveAudio = null;
+              activeAudio = null;
+            }
+            return;
+          }
+          fellBack = true;
+          cleanupActiveAudio?.();
+          cleanupActiveAudio = null;
+          activeAudio = null;
           fallbackSpeech(buddy, quoteIndex);
         });
       }

@@ -7,6 +7,7 @@ import {
   getTheme,
   themeToCssVars,
 } from '../src/themes.js';
+import { parseColor, getContrastRatio } from '../src/utils/color.js';
 
 const EXPECTED_THEME_IDS = [
   'dracula',
@@ -125,9 +126,9 @@ describe('themeToCssVars', () => {
     assert.ok(cssVars.includes('--midnight-surface: #343746;'));
     assert.ok(cssVars.includes('--midnight-surface-alt: #44475a;'));
     assert.ok(cssVars.includes('--midnight-text: #f8f8f2;'));
-    assert.ok(cssVars.includes('--midnight-text-muted: #6272a4;'));
+    assert.ok(cssVars.includes('--midnight-text-muted: #adb7d0;'));
     assert.ok(cssVars.includes('--midnight-border: #44475a;'));
-    assert.ok(cssVars.includes('--midnight-accent: #bd93f9;'));
+    assert.ok(cssVars.includes('--midnight-accent: #caa8fa;'));
     assert.ok(cssVars.includes('--midnight-link: #8be9fd;'));
     assert.ok(cssVars.includes('--midnight-code-bg: #1e1f29;'));
     assert.ok(cssVars.includes('--midnight-selection: #44475a;'));
@@ -144,5 +145,38 @@ describe('themeToCssVars', () => {
     assert.ok(cssVars.includes('--midnight-brightness: 100%;'));
     assert.ok(cssVars.includes('--midnight-media-dim: 0.9;'));
     assert.ok(cssVars.includes('--midnight-sepia: 0%;'));
+  });
+});
+
+describe('WCAG 2.1 AA theme contrast gate (#30)', () => {
+  it('ensures text, textMuted, link, and accent meet >= 4.5:1 across bg, surface, surfaceAlt, codeBg, and selection', () => {
+    const fgKeys = ['text', 'textMuted', 'link', 'accent'];
+    const bgKeys = ['bg', 'surface', 'surfaceAlt', 'codeBg'];
+    const failures = [];
+
+    for (const [id, theme] of Object.entries(THEMES)) {
+      for (const fgKey of fgKeys) {
+        for (const bgKey of bgKeys) {
+          const ratio = getContrastRatio(parseColor(theme[fgKey]), parseColor(theme[bgKey]));
+          if (ratio < 4.5) {
+            failures.push(`${id}: ${fgKey}/${bgKey}=${ratio.toFixed(2)}`);
+          }
+        }
+      }
+      const selRatio = getContrastRatio(parseColor(theme.text), parseColor(theme.selection));
+      if (selRatio < 4.5) {
+        failures.push(`${id}: text/selection=${selRatio.toFixed(2)}`);
+      }
+      const borderSep = getContrastRatio(parseColor(theme.border), parseColor(theme.surface));
+      if (borderSep <= 1.05) {
+        failures.push(`${id}: border/surface=${borderSep.toFixed(2)} (indistinct)`);
+      }
+      const selSep = getContrastRatio(parseColor(theme.selection), parseColor(theme.surface));
+      if (selSep <= 1.05) {
+        failures.push(`${id}: selection/surface=${selSep.toFixed(2)} (indistinct)`);
+      }
+    }
+
+    assert.deepEqual(failures, [], `WCAG AA contrast failures:\n${failures.join('\n')}`);
   });
 });

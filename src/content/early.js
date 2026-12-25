@@ -1,6 +1,6 @@
 import { getTheme, themeToCssVars } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
-import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList, isTopFrame } from './dom-helpers.js';
+import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList, isTopFrame } from '../utils/frame-utils.js';
 
 let version = 0;
 
@@ -51,7 +51,14 @@ async function syncEarlyTheme() {
 const refresh = () => { syncEarlyTheme().catch(() => {}); };
 
 const api = globalThis.browser ?? globalThis.chrome;
-api?.storage?.onChanged?.addListener(refresh);
+api?.storage?.onChanged?.addListener((changes, areaName) => {
+  if (areaName && areaName !== 'sync' && areaName !== 'local') return;
+  if (changes && typeof changes === 'object') {
+    const keys = Object.keys(changes);
+    if (keys.length === 1 && keys[0] === '__midnightUseLocal') return;
+  }
+  refresh();
+});
 api?.runtime?.onMessage?.addListener((msg) => {
   if (msg?.type !== 'SETTINGS_UPDATED') return;
   version += 1;

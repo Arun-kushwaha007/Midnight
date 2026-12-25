@@ -5,7 +5,25 @@
 
 const HEX_RE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNC_COLOR_RE = /^([a-z]+)\((.+)\)$/i;
-const GRADIENT_STOP_RE = /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch|oklab|color)\([^)]+\)/gi;
+const NAMED_COLORS = {
+  black: '#000000', white: '#ffffff', gray: '#808080', grey: '#808080', silver: '#c0c0c0',
+  red: '#ff0000', maroon: '#800000', yellow: '#ffff00', olive: '#808000', lime: '#00ff00',
+  green: '#008000', aqua: '#00ffff', cyan: '#00ffff', teal: '#008080', blue: '#0000ff',
+  navy: '#000080', fuchsia: '#ff00ff', magenta: '#ff00ff', purple: '#800080', orange: '#ffa500',
+  rebeccapurple: '#663399', darkgray: '#a9a9a9', darkgrey: '#a9a9a9', lightgray: '#d3d3d3',
+  lightgrey: '#d3d3d3', dimgray: '#696969', dimgrey: '#696969', whitesmoke: '#f5f5f5',
+  ivory: '#fffff0', snow: '#fffafa', linen: '#faf0e6', beige: '#f5f5dc', aliceblue: '#f0f8ff',
+  ghostwhite: '#f8f8ff', azure: '#f0ffff', mintcream: '#f5fffa', honeydew: '#f0fff0',
+  lavender: '#e6e6fa', slategray: '#708090', slategrey: '#708090', darkslategray: '#2f4f4f',
+  darkslategrey: '#2f4f4f', midnightblue: '#191970',
+};
+const GRAD_KEYWORDS = new Set([
+  'to', 'top', 'bottom', 'left', 'right', 'center', 'at', 'circle', 'ellipse',
+  'closest-side', 'farthest-side', 'closest-corner', 'farthest-corner', 'contain', 'cover',
+  'in', 'srgb', 'oklab', 'oklch', 'hsl', 'shorter', 'longer', 'increasing', 'decreasing',
+  'hue', 'from', 'transparent',
+]);
+const DIM_RE = /^(?:0|-?(?:\d+\.?\d*|\.\d+)(?:%|deg|rad|grad|turn|px|em|rem|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pt|pc|fr|vi|vb|svw|svh|lvw|lvh|dvw|dvh))$/i;
 
 /**
  * Parse a CSS numeric or percentage channel value.
@@ -29,38 +47,44 @@ function parseChannel(raw, percentScale) {
 function parseAngle(raw) {
   if (!raw || raw === 'none') return 0;
   if (raw.endsWith('deg')) return Number(raw.slice(0, -3));
-  if (raw.endsWith('rad')) return Number(raw.slice(0, -3)) * (180 / Math.PI);
   if (raw.endsWith('grad')) return Number(raw.slice(0, -4)) * 0.9;
+  if (raw.endsWith('rad')) return Number(raw.slice(0, -3)) * (180 / Math.PI);
   if (raw.endsWith('turn')) return Number(raw.slice(0, -4)) * 360;
   return Number(raw);
 }
 
 /**
- * Parse an alpha value (0..1 or 0%..100%). Returns null if invalid or <= 0.
+ * Parse an alpha value (0..1, 0%..100%, or CSS Color 4 `none` -> 0). Returns null if invalid.
  * @param {string | undefined} raw
  * @returns {number | null}
  */
-function parseAlpha(raw) {
+function parseAlphaRaw(raw) {
   if (raw === undefined) return 1;
-  if (raw === 'none') return null;
+  if (!raw) return null;
+  if (raw === 'none') return 0;
   const a = raw.endsWith('%') ? Number(raw.slice(0, -1)) / 100 : Number(raw);
-  if (!Number.isFinite(a) || a <= 0) return null;
-  return Math.min(1, a);
+  if (!Number.isFinite(a)) return null;
+  return Math.max(0, Math.min(1, a));
 }
 
 /**
  * Split a CSS color function's inner string into component tokens and optional alpha token.
- * Supports both comma-separated and CSS Color 4 space-separated slash syntax.
+ * Rejects mixed comma + slash syntax and empty/trailing comma items.
  * @param {string} inner
  * @returns {{ parts: string[], alphaRaw: string | undefined } | null}
  */
 function splitColorArgs(inner) {
   const slashIdx = inner.indexOf('/');
+  if (slashIdx !== -1 && inner.includes(',')) return null;
   const mainPart = (slashIdx === -1 ? inner : inner.slice(0, slashIdx)).trim();
   const alphaRaw = slashIdx === -1 ? undefined : inner.slice(slashIdx + 1).trim();
-  const parts = mainPart.includes(',')
-    ? mainPart.split(',').map((p) => p.trim()).filter(Boolean)
-    : mainPart.split(/\s+/).filter(Boolean);
+  let parts;
+  if (mainPart.includes(',')) {
+    parts = mainPart.split(',').map((p) => p.trim());
+    if (parts.some((p) => !p)) return null;
+  } else {
+    parts = mainPart.split(/\s+/).filter(Boolean);
+  }
 
   if (slashIdx === -1 && parts.length === 4) {
     return { parts: parts.slice(0, 3), alphaRaw: parts[3] };
@@ -101,22 +125,23 @@ function oklabToSrgb(L, a, b) {
 }
 
 /**
- * Parse a CSS color string (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), hsl(), oklch(), oklab(), color(srgb ...))
- * into { r, g, b, a }. Returns null for 'transparent', zero-alpha colors, or unrecognized formats.
+ * Internal color parser that preserves valid zero-alpha colors (a = 0) while returning null
+ * for invalid or unsupported color syntax.
  * @param {string} str
  * @returns {{ r: number, g: number, b: number, a: number } | null}
  */
-export function parseColor(str) {
+function parseColorRaw(str) {
   if (typeof str !== 'string') return null;
-  const s = str.trim().toLowerCase();
-  if (!s || s === 'transparent') return null;
+  let s = str.trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  if (Object.hasOwn(NAMED_COLORS, s)) s = NAMED_COLORS[s];
 
   const hexMatch = HEX_RE.exec(s);
   if (hexMatch) {
     const hex = hexMatch[1];
     if (hex.length === 3 || hex.length === 4) {
       const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
-      if (a <= 0) return null;
       return {
         r: parseInt(hex[0] + hex[0], 16),
         g: parseInt(hex[1] + hex[1], 16),
@@ -125,7 +150,6 @@ export function parseColor(str) {
       };
     }
     const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
-    if (a <= 0) return null;
     return {
       r: parseInt(hex.slice(0, 2), 16),
       g: parseInt(hex.slice(2, 4), 16),
@@ -141,8 +165,9 @@ export function parseColor(str) {
 
   if (fn === 'color') {
     const slashIdx = inner.indexOf('/');
+    if (slashIdx !== -1 && inner.includes(',')) return null;
     const main = (slashIdx === -1 ? inner : inner.slice(0, slashIdx)).trim().split(/\s+/);
-    const alpha = parseAlpha(slashIdx === -1 ? undefined : inner.slice(slashIdx + 1).trim());
+    const alpha = parseAlphaRaw(slashIdx === -1 ? undefined : inner.slice(slashIdx + 1).trim());
     if (alpha === null || main.length !== 4 || main[0] !== 'srgb') return null;
     const r = parseChannel(main[1], 1);
     const g = parseChannel(main[2], 1);
@@ -158,7 +183,7 @@ export function parseColor(str) {
 
   const split = splitColorArgs(inner);
   if (!split) return null;
-  const a = parseAlpha(split.alphaRaw);
+  const a = parseAlphaRaw(split.alphaRaw);
   if (a === null) return null;
   const [p0, p1, p2] = split.parts;
 
@@ -202,13 +227,24 @@ export function parseColor(str) {
 }
 
 /**
+ * Parse a CSS color string (hex, named, rgb(), hsl(), oklch(), oklab(), color(srgb ...))
+ * into { r, g, b, a }. Returns null for 'transparent', zero-alpha colors, or unrecognized formats.
+ * @param {string} str
+ * @returns {{ r: number, g: number, b: number, a: number } | null}
+ */
+export function parseColor(str) {
+  const c = parseColorRaw(str);
+  return c && c.a > 0 ? c : null;
+}
+
+/**
  * Convert an 8-bit sRGB channel (0-255) to linear luminance component.
  * @param {number} channel
  * @returns {number}
  */
 function toLinear(channel) {
   const srgb = channel / 255;
-  return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
 }
 
 /**
@@ -378,9 +414,31 @@ export function isSaturatedColor(rgb) {
   return s >= 35 && chroma >= 0.2;
 }
 
+function splitTopLevel(str, byComma) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth < 0) return null;
+    } else if (depth === 0 && (byComma ? ch === ',' : /\s/.test(ch))) {
+      const seg = str.slice(start, i).trim();
+      if (byComma || seg) parts.push(seg);
+      start = i + 1;
+    }
+  }
+  if (depth !== 0) return null;
+  const tail = str.slice(start).trim();
+  if (byComma || tail) parts.push(tail);
+  return parts;
+}
+
 /**
- * Return true if a CSS background-image string is a light gradient without a url() image
- * or `background-clip: text`.
+ * Return true if a CSS background-image string is a light gradient without a url() image,
+ * `background-clip: text`, dark stops, or unparseable/unsupported color expressions.
  * @param {string} bgImage
  * @param {{ backgroundClip?: string, webkitBackgroundClip?: string }} [style]
  * @returns {boolean}
@@ -389,22 +447,48 @@ export function hasLightGradient(bgImage, style) {
   if (typeof bgImage !== 'string' || !bgImage || bgImage === 'none') return false;
   if (`${style?.backgroundClip ?? ''} ${style?.webkitBackgroundClip ?? ''}`.includes('text')) return false;
   const lower = bgImage.toLowerCase();
-  if (!lower.includes('-gradient(') || lower.includes('url(')) return false;
-
-  const matches = bgImage.match(GRADIENT_STOP_RE);
-  if (!matches) return false;
-
-  let visibleCount = 0;
-  for (const token of matches) {
-    const parsed = parseColor(token);
-    if (!parsed) continue;
-    if (parsed.a < 0.25) {
-      if (getRelativeLuminance(parsed) <= 0.40 && parsed.a > 0.05) return false;
-      continue;
-    }
-    visibleCount += 1;
-    if (getRelativeLuminance(parsed) <= 0.40) return false;
+  if (!lower.includes('-gradient(') || lower.includes('url(') || lower.includes('var(') || lower.includes('color-mix(')) {
+    return false;
   }
 
-  return visibleCount > 0;
+  const gradRe = /(?:repeating-)?(?:linear|radial|conic)-gradient\(/gi;
+  let match;
+  let gradCount = 0;
+  let visibleCount = 0;
+
+  while ((match = gradRe.exec(bgImage)) !== null) {
+    gradCount += 1;
+    let depth = 1;
+    let i = match.index + match[0].length;
+    const start = i;
+    while (i < bgImage.length && depth > 0) {
+      if (bgImage[i] === '(') depth += 1;
+      else if (bgImage[i] === ')') depth -= 1;
+      i += 1;
+    }
+    if (depth !== 0) return false;
+    gradRe.lastIndex = i;
+
+    const args = splitTopLevel(bgImage.slice(start, i - 1), true);
+    if (!args || args.some((a) => !a)) return false;
+
+    for (const arg of args) {
+      const tokens = splitTopLevel(arg, false);
+      if (!tokens) return false;
+      for (const tok of tokens) {
+        const t = tok.toLowerCase();
+        if (GRAD_KEYWORDS.has(t) || DIM_RE.test(t)) continue;
+        const parsed = parseColorRaw(t);
+        if (!parsed) return false;
+        if (parsed.a < 0.25) {
+          if (parsed.a > 0.05 && getRelativeLuminance(parsed) <= 0.40) return false;
+          continue;
+        }
+        visibleCount += 1;
+        if (getRelativeLuminance(parsed) <= 0.40) return false;
+      }
+    }
+  }
+
+  return gradCount > 0 && visibleCount > 0;
 }

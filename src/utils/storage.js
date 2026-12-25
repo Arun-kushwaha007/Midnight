@@ -35,6 +35,23 @@ function createDefaultSettings() {
   };
 }
 
+const NUMERIC_BOUNDS = {
+  contrast: [50, 150],
+  brightness: [50, 150],
+  mediaDim: [50, 100],
+  sepia: [0, 100],
+  companionSize: [48, 96],
+};
+
+const BOOLEAN_KEYS = ['enabled', 'companionEnabled', 'companionVoice'];
+const STRING_KEYS = ['themeId', 'companionId', 'companionPosition'];
+
+function sanitizeSiteList(value) {
+  return Array.isArray(value)
+    ? value.filter((entry) => typeof entry === 'string' && entry.trim().length > 0)
+    : [];
+}
+
 function sanitizeStored(stored) {
   const defaults = createDefaultSettings();
   if (!stored || typeof stored !== 'object') {
@@ -42,12 +59,28 @@ function sanitizeStored(stored) {
   }
   const { [LOCAL_FALLBACK_KEY]: _ignored, ...clean } = stored;
   const merged = { ...defaults, ...clean };
-  merged.disabledSites = Array.isArray(merged.disabledSites)
-    ? [...merged.disabledSites]
-    : [];
-  merged.forcedSites = Array.isArray(merged.forcedSites)
-    ? [...merged.forcedSites]
-    : [];
+
+  for (const key of BOOLEAN_KEYS) {
+    if (typeof merged[key] !== 'boolean') {
+      merged[key] = defaults[key];
+    }
+  }
+
+  for (const [key, [min, max]] of Object.entries(NUMERIC_BOUNDS)) {
+    const value = merged[key];
+    merged[key] = typeof value === 'number' && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, value))
+      : defaults[key];
+  }
+
+  for (const key of STRING_KEYS) {
+    if (typeof merged[key] !== 'string' || merged[key].length === 0) {
+      merged[key] = defaults[key];
+    }
+  }
+
+  merged.disabledSites = sanitizeSiteList(merged.disabledSites);
+  merged.forcedSites = sanitizeSiteList(merged.forcedSites);
   return merged;
 }
 
@@ -142,8 +175,8 @@ async function writePartial(updates) {
     }
 
     const next = sanitizeStored({ ...base, ...updates });
-    fallbackStorages.add(storage);
     await storage.local.set({ ...next, [LOCAL_FALLBACK_KEY]: true });
+    fallbackStorages.add(storage);
     return next;
   }
 }

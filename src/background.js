@@ -1,72 +1,69 @@
 import { DEFAULT_SETTINGS, getSettings, saveSettings, updateSettings } from './utils/storage.js';
 import { THEMES, THEME_CATEGORIES, getTheme } from './themes.js';
-import { getSiteKey, isHostInList, removeHostFromList } from './popup/popup-helpers.js';
+import { getSiteKey, isHostInList, isRestrictedUrl, removeHostFromList } from './popup/popup-helpers.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
-function getSiteKeyFromUrl(url) {
-  if (typeof url !== 'string' || !url) return '';
-  if (url.startsWith('file://')) return 'file://';
-  try {
-    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-}
-
-function isTabSiteDisabled(settings, tabUrl) {
-  const siteKey = getSiteKeyFromUrl(tabUrl);
-  if (!siteKey || !Array.isArray(settings?.disabledSites)) return false;
-  return settings.disabledSites.some(
-    (entry) => (entry === 'file://' ? 'file://' : String(entry).toLowerCase().replace(/^www\./, '')) === siteKey
-  );
-}
-
 /**
  * Update the extension action badge text and background color.
- * Reflects per-site exclusions when an active tab URL is available or provided.
+ * Reflects per-site exclusions and restricted URLs when available or provided.
  * @param {typeof DEFAULT_SETTINGS} settings
  * @param {string} [tabUrl]
+ * @param {number} [tabId]
  */
-export async function updateBadge(settings, tabUrl) {
+export async function updateBadge(settings, tabUrl, tabId) {
   const action = api?.action;
   if (!action) return;
 
   let resolvedUrl = tabUrl;
+  let resolvedTabId = tabId;
   if (resolvedUrl === undefined && api?.tabs?.query) {
     try {
       const tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
       resolvedUrl = tabs?.[0]?.url ?? '';
+      resolvedTabId = resolvedTabId ?? tabs?.[0]?.id;
     } catch {
       resolvedUrl = '';
     }
   }
 
-  const isEnabled = Boolean(settings?.enabled) && !isTabSiteDisabled(settings, resolvedUrl);
+  const isEnabled =
+    Boolean(settings?.enabled) &&
+    !isRestrictedUrl(resolvedUrl) &&
+    !isHostInList(settings?.disabledSites, getSiteKey(resolvedUrl));
   const text = isEnabled ? 'ON' : 'OFF';
   const color = isEnabled
     ? getTheme(settings?.themeId ?? DEFAULT_SETTINGS.themeId).accent
     : '#555555';
+  const target = resolvedTabId != null ? { tabId: resolvedTabId } : {};
 
   try {
-    await Promise.all([
-      action.setBadgeText({ text }),
-      action.setBadgeBackgroundColor({ color }),
-    ]);
+    const updates = [
+      action.setBadgeText({ text, ...target }),
+      action.setBadgeBackgroundColor({ color, ...target }),
+    ];
+    if (typeof action.setBadgeTextColor === 'function') {
+      updates.push(
+        action.setBadgeTextColor({ color: isEnabled ? '#000000' : '#ffffff', ...target }),
+      );
+    }
+    await Promise.all(updates);
   } catch {
     // Ignore badge errors if action API is unavailable in the current context.
   }
 }
 
-async function refreshActiveBadge(tabUrl) {
+async function refreshActiveBadge(tabUrl, tabId) {
   const settings = await getSettings();
-  await updateBadge(settings, tabUrl);
+  await updateBadge(settings, tabUrl, tabId);
 }
 
 if (api?.runtime?.onInstalled) {
-  api.runtime.onInstalled.addListener(async () => {
+  api.runtime.onInstalled.addListener(async (details) => {
     const settings = await getSettings();
-    await saveSettings(settings);
+    if (details?.reason === 'install') {
+      await saveSettings(settings);
+    }
     await updateBadge(settings);
   });
 }
@@ -78,7 +75,12 @@ if (api?.runtime?.onStartup) {
 }
 
 if (api?.storage?.onChanged) {
-  api.storage.onChanged.addListener(async () => {
+  api.storage.onChanged.addListener(async (changes, areaName) => {
+    if (areaName && areaName !== 'sync' && areaName !== 'local') return;
+    if (changes && typeof changes === 'object') {
+      const keys = Object.keys(changes);
+      if (keys.length === 1 && keys[0] === '__midnightUseLocal') return;
+    }
     await refreshActiveBadge();
   });
 }
@@ -87,7 +89,7 @@ if (api?.tabs?.onActivated) {
   api.tabs.onActivated.addListener(async ({ tabId }) => {
     try {
       const tab = await api.tabs.get(tabId);
-      await refreshActiveBadge(tab?.url ?? '');
+      await refreshActiveBadge(tab?.url ?? '', tabId);
     } catch {
       await refreshActiveBadge();
     }
@@ -95,9 +97,9 @@ if (api?.tabs?.onActivated) {
 }
 
 if (api?.tabs?.onUpdated) {
-  api.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
+  api.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     if (tab?.active && (changeInfo?.url || changeInfo?.status === 'complete')) {
-      await refreshActiveBadge(tab.url ?? '');
+      await refreshActiveBadge(tab.url ?? '', tabId);
     }
   });
 }
@@ -138,7 +140,7 @@ async function toggleSiteForTab(tab) {
   });
 
   await notifyTab(target, settings);
-  await updateBadge(settings, target?.url ?? '');
+  await updateBadge(settings, target?.url ?? '', target?.id);
 }
 
 async function cycleTheme(tab) {
@@ -148,8 +150,9 @@ async function cycleTheme(tab) {
     return { themeId: THEME_ORDER[(index + 1) % THEME_ORDER.length] };
   });
 
-  await notifyTab(await getCommandTab(tab), settings);
-  await updateBadge(settings);
+  const target = await getCommandTab(tab);
+  await notifyTab(target, settings);
+  await updateBadge(settings, target?.url, target?.id);
 }
 
 /**

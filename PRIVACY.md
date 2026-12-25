@@ -18,8 +18,8 @@ Midnight **does not collect, store, transmit, sell, or share** any personal data
 Midnight saves only your visual preferences inside your browser's built-in extension storage (`chrome.storage.sync`, with `chrome.storage.local` fallback):
 - Master dark-mode toggle (`enabled`)
 - Selected color palette (`themeId`)
-- Visual tuning sliders (`contrast`, `brightness`, `mediaDim`)
-- Per-site allowlist/blocklist hostnames (`disabledSites`)
+- Visual tuning sliders (`contrast`, `brightness`, `mediaDim`, `sepia`)
+- Per-site override hostnames (`disabledSites`, `forcedSites`)
 - Companion preferences (`companionEnabled`, `companionId`, `companionPosition`, `companionSize`, `companionVoice`)
 
 This data stays strictly inside your browser profile (or your browser's own encrypted profile sync if you sign into Chrome/Firefox Sync) and is never sent to any developer-controlled server.

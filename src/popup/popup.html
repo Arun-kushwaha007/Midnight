@@ -106,7 +106,7 @@
         <div class="section-header">
           <h2 id="companion-heading" class="section-title">Companion</h2>
           <div class="companion-header-actions">
-            <button type="button" id="btn-toggle-voice" class="btn-voice-toggle" title="Toggle Japanese audio">🔊 Voice: ON</button>
+            <button type="button" id="btn-toggle-voice" class="btn-voice-toggle" title="Toggle Japanese audio"><span aria-hidden="true">🔊</span> Voice: ON</button>
             <label class="compact-switch" for="toggle-companion" title="Toggle anime companion">
               <input type="checkbox" id="toggle-companion" role="switch" aria-label="Toggle anime companion" checked />
               <span class="compact-track" aria-hidden="true">
@@ -116,10 +116,10 @@
           </div>
         </div>
         <div class="companion-row">
-          <select id="select-companion" class="select-companion" aria-label="Select waifu companion"></select>
+          <select id="select-companion" class="select-companion" aria-label="Select companion"></select>
           <div class="position-pills" role="group" aria-label="Companion position">
-            <button type="button" class="position-pill is-active" data-pos="bottom-right" title="Place on bottom right">↘ Right</button>
-            <button type="button" class="position-pill" data-pos="bottom-left" title="Place on bottom left">↙ Left</button>
+            <button type="button" class="position-pill is-active" data-pos="bottom-right" aria-pressed="true" title="Place on bottom right"><span aria-hidden="true">↘</span> Right</button>
+            <button type="button" class="position-pill" data-pos="bottom-left" aria-pressed="false" title="Place on bottom left"><span aria-hidden="true">↙</span> Left</button>
           </div>
         </div>
         <div class="slider-row slider-row-mini">
@@ -136,12 +136,12 @@
         <div class="section-header">
           <h2 id="sliders-heading" class="section-title">Fine-Tune</h2>
           <div class="mood-pills" role="group" aria-label="Quick presets">
-            <button type="button" class="mood-pill" data-preset="cozy">Cozy</button>
-            <button type="button" class="mood-pill" data-preset="balanced">Balanced</button>
-            <button type="button" class="mood-pill" data-preset="crisp">Crisp</button>
+            <button type="button" class="mood-pill" data-preset="cozy" aria-pressed="false">Cozy</button>
+            <button type="button" class="mood-pill" data-preset="balanced" aria-pressed="false">Balanced</button>
+            <button type="button" class="mood-pill" data-preset="crisp" aria-pressed="false">Crisp</button>
           </div>
           <button type="button" id="btn-reset" class="btn-reset-mini" title="Reset Fine-Tune sliders to defaults">
-            ↺ Reset
+            <span aria-hidden="true">↺</span> Reset
           </button>
         </div>
 

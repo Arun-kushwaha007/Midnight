@@ -25,6 +25,7 @@ import {
 const ENGINE_CSS = /* @midnight-css */ '';
 
 const DEBOUNCE_MS = 150;
+const MAX_WAIT_MS = 500;
 const BATCH_BUDGET_MS = 12;
 
 let isActive = false;
@@ -33,12 +34,16 @@ let currentSettings = null;
 let currentTheme = getTheme();
 let observer = null;
 let debounceTimer = null;
+let maxWaitTimer = null;
+let darkWatchObserver = null;
 let rafId = null;
 const pendingElements = new Set();
 const pendingMutationRoots = new Set();
 const trackedShadowRoots = new Set();
 const shadowObservers = new Map();
 const selfStyleTargets = new WeakSet();
+const pageChange = { changed: false };
+const removedShadowRoots = new WeakSet();
 
 /**
  * Set `--midnight-*` CSS custom properties on `document.documentElement.style`
@@ -105,11 +110,18 @@ function flushQueue() {
 
 function attachShadowRoot(shadowRoot) {
   if (!shadowRoot) return;
+  // Already tracked and still attached: its content is handled by its own observer.
+  if (
+    trackedShadowRoots.has(shadowRoot) &&
+    shadowRoot.host?.isConnected !== false &&
+    !removedShadowRoots.has(shadowRoot)
+  ) return;
+  removedShadowRoots.delete(shadowRoot);
   trackedShadowRoots.add(shadowRoot);
   ensureShadowStyle(shadowRoot, ENGINE_CSS);
   if (!shadowObservers.has(shadowRoot) && typeof MutationObserver === 'function') {
     const srObs = new MutationObserver(handleMutations);
-    srObs.observe(shadowRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    srObs.observe(shadowRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'], attributeOldValue: true });
     shadowObservers.set(shadowRoot, srObs);
   }
   enqueueElements(shadowRoot);
@@ -138,16 +150,76 @@ export function enqueueElements(root) {
   }
 }
 
-function handleMutations(mutations) {
-  if (!collectMutationRoots(mutations, pendingMutationRoots, selfStyleTargets)) return;
+function flushMutations() {
   if (debounceTimer !== null) globalThis.clearTimeout(debounceTimer);
-  debounceTimer = globalThis.setTimeout(() => {
-    debounceTimer = null;
-    for (const node of pendingMutationRoots) {
-      enqueueElements(node);
-    }
+  if (maxWaitTimer !== null) globalThis.clearTimeout(maxWaitTimer);
+  debounceTimer = null;
+  maxWaitTimer = null;
+  if (pageChange.changed) {
+    pageChange.changed = false;
+    handlePageLevelChange();
+  }
+  if (!isActive) {
     pendingMutationRoots.clear();
-  }, DEBOUNCE_MS);
+    return;
+  }
+  for (const node of pendingMutationRoots) {
+    enqueueElements(node);
+  }
+  pendingMutationRoots.clear();
+}
+
+function handleMutations(mutations) {
+  if (!collectMutationRoots(mutations, pendingMutationRoots, selfStyleTargets, pageChange, removedShadowRoots)) return;
+  if (debounceTimer !== null) globalThis.clearTimeout(debounceTimer);
+  debounceTimer = globalThis.setTimeout(flushMutations, DEBOUNCE_MS);
+  // Cap the debounce so a page that mutates constantly still gets new content processed.
+  if (maxWaitTimer === null) maxWaitTimer = globalThis.setTimeout(flushMutations, MAX_WAIT_MS);
+}
+
+const PAGE_ATTRS = '[data-midnight-bg], [data-midnight-text], [data-midnight-saturated], [data-midnight-orig-color], [data-midnight-media]';
+
+/**
+ * React to a class/style change on <html> or <body>: re-check the page's own dark mode and
+ * re-classify only the elements Midnight already marked, without walking the whole document.
+ */
+function handlePageLevelChange() {
+  if (!isActive) return;
+  if (!isSiteInList(currentSettings?.forcedSites) && detectAlreadyDark()) {
+    pageAlreadyDark = true;
+    setDarkSkipState(true);
+    teardown();
+    watchPageDarkMode();
+    return;
+  }
+  pageAlreadyDark = false;
+  enqueueBySelector(document, PAGE_ATTRS);
+  for (const sr of trackedShadowRoots) enqueueBySelector(sr, PAGE_ATTRS);
+}
+
+/**
+ * While Midnight is paused because the page is already dark, watch <html> and <body> so a
+ * switch back to the page's light mode turns Midnight on again without a reload.
+ */
+function watchPageDarkMode() {
+  const root = document.documentElement;
+  if (darkWatchObserver || !root || typeof MutationObserver !== 'function') return;
+  darkWatchObserver = new MutationObserver(() => {
+    if (!currentSettings?.enabled || isSiteInList(currentSettings.disabledSites)) return;
+    if (isSiteInList(currentSettings.forcedSites) || !detectAlreadyDark()) {
+      stopWatchingPageDarkMode();
+      pageAlreadyDark = false;
+      activate(currentSettings);
+    }
+  });
+  const options = { attributes: true, attributeFilter: ['class', 'style'], attributeOldValue: true };
+  darkWatchObserver.observe(root, options);
+  if (document.body && document.body !== root) darkWatchObserver.observe(document.body, options);
+}
+
+function stopWatchingPageDarkMode() {
+  darkWatchObserver?.disconnect();
+  darkWatchObserver = null;
 }
 
 /**
@@ -162,7 +234,7 @@ function startObserver() {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['class', 'style'],
+    attributeFilter: ['class', 'style'], attributeOldValue: true,
   });
 }
 
@@ -188,6 +260,11 @@ export function teardown() {
     globalThis.clearTimeout(debounceTimer);
     debounceTimer = null;
   }
+  if (maxWaitTimer !== null) {
+    globalThis.clearTimeout(maxWaitTimer);
+    maxWaitTimer = null;
+  }
+  pageChange.changed = false;
   cancelFrame(rafId);
   rafId = null;
   pendingElements.clear();
@@ -238,6 +315,7 @@ function activate(settings) {
   currentSettings = settings;
   if (isSiteInList(settings?.disabledSites)) {
     setDarkSkipState(false);
+    stopWatchingPageDarkMode();
     teardown();
     return;
   }
@@ -250,8 +328,12 @@ function activate(settings) {
     if (pageAlreadyDark) {
       setDarkSkipState(true);
       teardown();
+      watchPageDarkMode();
       return;
     }
+    stopWatchingPageDarkMode();
+  } else {
+    stopWatchingPageDarkMode();
   }
   setDarkSkipState(false);
 
@@ -307,6 +389,7 @@ function handleSettingsUpdate(settings) {
   if (settings?.enabled) {
     activate(settings);
   } else {
+    stopWatchingPageDarkMode();
     teardown();
   }
 }

@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const waifuDir = path.join(root, 'src', 'assets', 'waifus');
-const audioDir = path.join(root, 'src', 'assets', 'audio');
 
 const readUint24LE = (buffer, offset) =>
   buffer[offset] | (buffer[offset + 1] << 8) | (buffer[offset + 2] << 16);

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Midnight Settings</title>
+    <link rel="stylesheet" href="options.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main class="options-wrap">
+      <header class="options-header">
+        <h1>Midnight Settings</h1>
+        <p class="subtitle">Auto scheduling, per-site rules, and offline backup. 100% local and private.</p>
+      </header>
+
+      <section class="card" aria-labelledby="auto-heading">
+        <h2 id="auto-heading">Auto Mode</h2>
+        <div class="field-row">
+          <label for="select-auto-mode">Activation mode</label>
+          <select id="select-auto-mode">
+            <option value="manual">Manual (popup toggle)</option>
+            <option value="os">Follow OS dark mode</option>
+            <option value="schedule">Local schedule</option>
+          </select>
+        </div>
+        <div id="schedule-fields" class="field-grid">
+          <label>
+            Start time
+            <input type="time" id="input-schedule-start" value="20:00" />
+          </label>
+          <label>
+            End time
+            <input type="time" id="input-schedule-end" value="07:00" />
+          </label>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Per-Site Rules</h2>
+        <p class="hint">Override palette or Media Dim for specific domains (supports <code>localhost:3000</code>).</p>
+        <form id="rule-form" class="rule-form">
+          <input type="text" id="input-rule-host" placeholder="e.g. github.com or localhost:3000" required />
+          <select id="select-rule-theme" aria-label="Rule theme"></select>
+          <input type="number" id="input-rule-mediadim" min="50" max="100" placeholder="Dim %" aria-label="Rule Media Dim percent" />
+          <button type="submit" class="btn-primary">Save Rule</button>
+        </form>
+        <ul id="rules-list" class="rules-list" aria-live="polite"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="backup-heading">
+        <h2 id="backup-heading">Offline Backup</h2>
+        <div class="backup-actions">
+          <button type="button" id="btn-export" class="btn-primary">Export JSON</button>
+          <label class="btn-secondary">
+            Import JSON
+            <input type="file" id="input-import" accept="application/json,.json" hidden />
+          </label>
+        </div>
+        <p id="status-msg" class="status-msg" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+  </body>
+</html>

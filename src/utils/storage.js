@@ -1,3 +1,5 @@
+import { normalizeAutoMode, parseScheduleMinutes, sanitizeSiteRules } from './settings-rules.js';
+
 const getApi = () => globalThis.browser ?? globalThis.chrome;
 
 const LOCAL_FALLBACK_KEY = '__midnightUseLocal';
@@ -18,6 +20,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   companionVoice: true,
   disabledSites: [],
   forcedSites: [],
+  autoMode: 'manual',
+  scheduleStart: '20:00',
+  scheduleEnd: '07:00',
+  siteRules: {},
 });
 
 export const FINE_TUNE_DEFAULTS = Object.freeze({
@@ -32,6 +38,7 @@ function createDefaultSettings() {
     ...DEFAULT_SETTINGS,
     disabledSites: [...DEFAULT_SETTINGS.disabledSites],
     forcedSites: [...DEFAULT_SETTINGS.forcedSites],
+    siteRules: {},
   };
 }
 
@@ -52,7 +59,7 @@ function sanitizeSiteList(value) {
     : [];
 }
 
-function sanitizeStored(stored) {
+export function sanitizeStored(stored) {
   const defaults = createDefaultSettings();
   if (!stored || typeof stored !== 'object') {
     return defaults;
@@ -81,6 +88,10 @@ function sanitizeStored(stored) {
 
   merged.disabledSites = sanitizeSiteList(merged.disabledSites);
   merged.forcedSites = sanitizeSiteList(merged.forcedSites);
+  merged.autoMode = normalizeAutoMode(merged.autoMode);
+  merged.scheduleStart = parseScheduleMinutes(merged.scheduleStart) !== null ? merged.scheduleStart.trim() : defaults.scheduleStart;
+  merged.scheduleEnd = parseScheduleMinutes(merged.scheduleEnd) !== null ? merged.scheduleEnd.trim() : defaults.scheduleEnd;
+  merged.siteRules = sanitizeSiteRules(merged.siteRules);
   return merged;
 }
 

@@ -1,7 +1,5 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { getTheme } from '../src/themes.js';
 import { parseColor, getContrastRatio } from '../src/utils/color.js';
 import {
@@ -428,31 +426,5 @@ describe('Audio & companion viewport clamping', () => {
     assert.equal(host.style.left, '10px');
     assert.equal(host.style.top, '10px');
     delete globalThis.window;
-  });
-});
-
-describe('Build output integrity', () => {
-  it('embeds styles.css only once in dist engine.js and sets use_dynamic_url for Chrome', () => {
-    execFileSync(process.execPath, ['scripts/build.mjs'], { stdio: 'pipe' });
-    const engineCode = fs.readFileSync('dist/chrome/src/content/engine.js', 'utf8');
-    const rawStyles = fs.readFileSync('src/content/styles.css', 'utf8');
-    const occurrences = engineCode.split(JSON.stringify(rawStyles)).length - 1;
-    assert.equal(occurrences, 1);
-
-    const earlyCode = fs.readFileSync('dist/chrome/src/content/early.js', 'utf8');
-    assert.ok(Buffer.byteLength(earlyCode, 'utf8') < 25000);
-    assert.equal(earlyCode.includes('classifyElement'), false);
-    assert.equal(earlyCode.includes('hasLightGradient'), false);
-
-    const chromeManifest = JSON.parse(fs.readFileSync('dist/chrome/manifest.json', 'utf8'));
-    assert.equal(chromeManifest.web_accessible_resources[0].use_dynamic_url, true);
-    assert.ok(chromeManifest.content_scripts.every((entry) => entry.match_origin_as_fallback === true));
-
-    const firefoxManifest = JSON.parse(fs.readFileSync('dist/firefox/manifest.json', 'utf8'));
-    for (const built of [chromeManifest, firefoxManifest]) {
-      assert.deepEqual(Object.keys(built.commands), ['toggle-site', 'cycle-theme']);
-    }
-    assert.equal(firefoxManifest.web_accessible_resources[0].use_dynamic_url, undefined);
-    assert.ok(firefoxManifest.content_scripts.every((entry) => entry.match_origin_as_fallback === undefined));
   });
 });

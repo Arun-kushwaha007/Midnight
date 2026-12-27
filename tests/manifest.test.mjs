@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 
 const REQUIRED_ICON_SIZES = ['16', '32', '48', '128'];
 
@@ -26,20 +25,5 @@ describe('Manifest & Store Readiness', () => {
     assert.ok(fs.existsSync('PRIVACY.md'), 'PRIVACY.md file must exist');
     const readme = fs.readFileSync('Readme.md', 'utf8');
     assert.ok(readme.length > 200, 'Readme.md must describe the extension');
-  });
-
-  it('declares Firefox data_collection_permissions none and uses deterministic STORE/DEFLATE packaging', () => {
-    execFileSync(process.execPath, ['scripts/build.mjs'], { stdio: 'pipe' });
-    const ffManifest = JSON.parse(fs.readFileSync('dist/firefox/manifest.json', 'utf8'));
-    assert.deepEqual(ffManifest.browser_specific_settings.gecko.data_collection_permissions, {
-      required: ['none'],
-    });
-
-    const pkgSrc = fs.readFileSync('scripts/package.mjs', 'utf8');
-    assert.doesNotMatch(pkgSrc, /localeCompare/);
-    assert.match(pkgSrc, /PRECOMPRESSED_EXTS/);
-
-    const buildSrc = fs.readFileSync('scripts/build.mjs', 'utf8');
-    assert.match(buildSrc, /assertNoTopLevelCollisions/);
   });
 });

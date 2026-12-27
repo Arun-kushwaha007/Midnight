@@ -15,6 +15,10 @@ export const COMPANION_CSS = `
   font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 :host(.is-bottom-left) { right: auto; left: 20px; }
+:host(.is-fullscreen-hidden) { display: none !important; }
+:host(.is-sleeping) .midnight-buddy-btn { opacity: 0.45; filter: saturate(0.75) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35)); }
+:host(.is-sleeping:hover) .midnight-buddy-btn,
+:host(.is-sleeping:focus-within) .midnight-buddy-btn { opacity: 1; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)); }
 .midnight-buddy-wrapper {
   position: absolute;
   inset: 0;

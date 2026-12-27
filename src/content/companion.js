@@ -1,23 +1,30 @@
 import { resolveCompanion } from '../utils/buddies.js';
-import { playCompanionAudio, stopCompanionAudio } from '../utils/audio.js';
+import { playCompanionAudio, playAnimeChime, stopCompanionAudio } from '../utils/audio.js';
+import { saveSettings } from '../utils/storage.js';
 import { BUDDY_ID, isTopFrame } from './dom-helpers.js';
 import { COMPANION_CSS } from './companion-styles.js';
+import {
+  getViewportSize,
+  clampHostPosition,
+  snapCoordsToEdge,
+  applySavedCoords,
+  positionBubble,
+} from './companion-position.js';
+
+export { clampHostPosition, snapCoordsToEdge };
+
+const IDLE_SLEEP_MS = 45000;
 
 let buddyDismissed = false;
 let lastCompanionChoice;
 let buddyBubbleTimer = null;
 let heartTimer = null;
 let clickSuppressTimer = null;
+let idleSleepTimer = null;
 let quoteIndex = 0;
 let resizeHandler = null;
+let fullscreenHandler = null;
 let activeBuddyContext = null;
-
-function getViewportSize() {
-  const docEl = globalThis.document?.documentElement;
-  const width = docEl?.clientWidth || globalThis.window?.innerWidth || 0;
-  const height = docEl?.clientHeight || globalThis.window?.innerHeight || 0;
-  return { width, height };
-}
 
 /**
  * Reset companion dismissed state (used on full engine teardown).
@@ -26,23 +33,58 @@ export function resetBuddyDismissed() {
   buddyDismissed = false;
 }
 
+function resetIdleSleep(host) {
+  if (idleSleepTimer !== null) {
+    globalThis.clearTimeout(idleSleepTimer);
+    idleSleepTimer = null;
+  }
+  host?.classList?.remove('is-sleeping');
+  idleSleepTimer = globalThis.setTimeout(() => {
+    host?.classList?.add('is-sleeping');
+    idleSleepTimer = null;
+  }, IDLE_SLEEP_MS);
+}
+
+function syncFullscreenState(host) {
+  host?.classList?.toggle('is-fullscreen-hidden', Boolean(globalThis.document?.fullscreenElement));
+}
+
 /**
- * Clamp a dragged companion host within the current viewport bounds.
- * @param {HTMLElement} host
- * @param {number} left
- * @param {number} top
- * @param {number} fallbackSize
+ * Show a gentle study/break reminder bubble on the active companion.
+ * @param {'break' | 'focus'} [phase='break']
  */
-export function clampHostPosition(host, left, top, fallbackSize = 68) {
-  const { width: winW, height: winH } = getViewportSize();
-  const width = host.offsetWidth || fallbackSize;
-  const height = host.offsetHeight || fallbackSize;
-  const maxX = Math.max(10, winW - width - 10);
-  const maxY = Math.max(10, winH - height - 10);
-  host.style.left = `${Math.max(10, Math.min(maxX, left))}px`;
-  host.style.top = `${Math.max(10, Math.min(maxY, top))}px`;
-  host.style.right = 'auto';
-  host.style.bottom = 'auto';
+export function showStudyBreakBubble(phase = 'break') {
+  const ctx = activeBuddyContext;
+  if (!ctx?.host || !ctx?.shadowRoot) return;
+  const root = ctx.shadowRoot;
+  let bubble = root.querySelector('.midnight-buddy-bubble');
+  if (!bubble) {
+    bubble = document.createElement('div');
+    bubble.className = 'midnight-buddy-bubble';
+    bubble.setAttribute('role', 'status');
+    bubble.setAttribute('aria-live', 'polite');
+    root.appendChild(bubble);
+  }
+  bubble.replaceChildren();
+  const titleEl = document.createElement('div');
+  titleEl.className = 'midnight-bubble-ja';
+  titleEl.textContent = phase === 'focus' ? 'Study Time' : 'Break Time';
+  const msgEl = document.createElement('div');
+  msgEl.className = 'midnight-bubble-en';
+  msgEl.textContent = phase === 'focus'
+    ? 'Ready for another focused session?'
+    : 'Stretch your eyes and drink some water.';
+  bubble.append(titleEl, msgEl);
+  positionBubble(ctx.host, bubble);
+  resetIdleSleep(ctx.host);
+  if (ctx.settings?.companionVoice !== false) {
+    playAnimeChime(ctx.buddy?.id, { volume: ctx.settings?.companionVolume ?? 85 });
+  }
+  if (buddyBubbleTimer !== null) globalThis.clearTimeout(buddyBubbleTimer);
+  buddyBubbleTimer = globalThis.setTimeout(() => {
+    bubble?.remove();
+    buddyBubbleTimer = null;
+  }, 6000);
 }
 
 function parseSvgNode(svgMarkup) {
@@ -74,44 +116,22 @@ export function removeAnimeBuddy() {
     globalThis.clearTimeout(clickSuppressTimer);
     clickSuppressTimer = null;
   }
+  if (idleSleepTimer !== null) {
+    globalThis.clearTimeout(idleSleepTimer);
+    idleSleepTimer = null;
+  }
   if (resizeHandler) {
     globalThis.window?.removeEventListener?.('resize', resizeHandler);
     globalThis.window?.visualViewport?.removeEventListener?.('resize', resizeHandler);
     resizeHandler = null;
   }
+  if (fullscreenHandler) {
+    globalThis.document?.removeEventListener?.('fullscreenchange', fullscreenHandler);
+    fullscreenHandler = null;
+  }
   activeBuddyContext = null;
   stopCompanionAudio();
   document.getElementById(BUDDY_ID)?.remove();
-}
-
-function positionBubble(host, bubble) {
-  bubble.style.left = '';
-  bubble.style.right = '';
-  bubble.style.setProperty?.('--midnight-tail-left', '');
-  bubble.style.setProperty?.('--midnight-tail-right', '');
-
-  const rect = host.getBoundingClientRect();
-  const { width: winW } = getViewportSize();
-  const onLeft = rect.left + rect.width / 2 < winW / 2;
-  host.classList.toggle('bubble-on-left', onLeft);
-  host.classList.toggle('bubble-below', rect.top < 120);
-
-  const bRect = bubble.getBoundingClientRect();
-  if (bRect.left < 10) {
-    bubble.style.left = `${10 - rect.left}px`;
-    bubble.style.right = 'auto';
-  } else if (bRect.right > winW - 10) {
-    bubble.style.right = `${rect.right - (winW - 10)}px`;
-    bubble.style.left = 'auto';
-  }
-
-  // Keep the bubble arrow pointing at the companion's horizontal center after clamping.
-  const finalRect = bubble.getBoundingClientRect();
-  const centerOffset = rect.left + rect.width / 2 - finalRect.left - 5;
-  const maxTail = Math.max(12, (finalRect.width || 120) - 22);
-  const clampedTail = Math.max(12, Math.min(maxTail, centerOffset));
-  bubble.style.setProperty?.('--midnight-tail-left', `${Math.round(clampedTail)}px`);
-  bubble.style.setProperty?.('--midnight-tail-right', 'auto');
 }
 
 function triggerBuddyInteraction(host, root, buddy, theme, settings) {
@@ -146,7 +166,8 @@ function triggerBuddyInteraction(host, root, buddy, theme, settings) {
   positionBubble(host, bubble);
   bubble.classList.add('is-animated');
 
-  playCompanionAudio(buddy, idx, settings?.companionVoice !== false);
+  playCompanionAudio(buddy, idx, settings?.companionVoice !== false, { volume: settings?.companionVolume ?? 85 });
+  resetIdleSleep(host);
   quoteIndex += 1;
 
   if (heartTimer !== null) {
@@ -205,6 +226,8 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     host.style.setProperty('--midnight-buddy-size', `${buddySize}px`);
     if (host.style.left && host.style.top) {
       clampHostPosition(host, parseFloat(host.style.left), parseFloat(host.style.top), buddySize);
+    } else {
+      applySavedCoords(host, settings?.companionCoords, buddySize);
     }
     if (activeBuddyContext) {
       activeBuddyContext.buddy = buddy;
@@ -321,7 +344,25 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     isDragging = false;
     btn.releasePointerCapture?.(e.pointerId);
     suppressTrailingClick();
-    if (!hasMoved) activateBuddy();
+    if (!hasMoved) {
+      activateBuddy();
+      return;
+    }
+    const liveSize = activeBuddyContext?.buddySize ?? buddySize;
+    const { width: winW, height: winH } = getViewportSize();
+    const rect = host.getBoundingClientRect();
+    const snapped = snapCoordsToEdge(rect.left, rect.top, liveSize, winW, winH);
+    clampHostPosition(host, snapped.left, snapped.top, liveSize);
+    const openBubble = shadowRoot.querySelector('.midnight-buddy-bubble');
+    if (openBubble) positionBubble(host, openBubble);
+    const denomX = Math.max(1, winW - liveSize);
+    const denomY = Math.max(1, winH - liveSize);
+    void saveSettings({
+      companionCoords: {
+        xRatio: Number(Math.min(1, Math.max(0, snapped.left / denomX)).toFixed(4)),
+        yRatio: Number(Math.min(1, Math.max(0, snapped.top / denomY)).toFixed(4)),
+      },
+    }).catch(() => {});
   });
 
   btn.addEventListener('pointercancel', (e) => {
@@ -373,6 +414,12 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   };
   globalThis.window?.addEventListener?.('resize', resizeHandler);
   globalThis.window?.visualViewport?.addEventListener?.('resize', resizeHandler);
+
+  applySavedCoords(host, settings?.companionCoords, buddySize);
+  syncFullscreenState(host);
+  fullscreenHandler = () => syncFullscreenState(host);
+  globalThis.document?.addEventListener?.('fullscreenchange', fullscreenHandler);
+  resetIdleSleep(host);
 
   mountTarget.appendChild(host);
 }

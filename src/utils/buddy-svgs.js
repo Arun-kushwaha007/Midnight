@@ -1,4 +1,4 @@
-const BUDDY_SVGS = {
+export const BUDDY_SVGS = {
   demonslayer: `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
     <path d="M14 26 Q14 10 32 10 Q50 10 50 26 L52 49 Q45 53 32 53 Q19 53 12 49 Z" fill="#1e1b22"/>
     <path d="M13 42 Q16 51 22 52 L19 42 Z" fill="#ff7a3d"/>

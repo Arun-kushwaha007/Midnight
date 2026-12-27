@@ -1,4 +1,6 @@
 import { THEMES, getTheme } from '../themes.js';
+import { resolveCompanion } from '../utils/buddies.js';
+import { playCompanionAudio } from '../utils/audio.js';
 import { getSettings, saveSettings } from '../utils/storage.js';
 import { exportSettingsJson, importSettingsJson } from '../utils/backup.js';
 import { applyPopupTheme } from '../popup/popup-helpers.js';
@@ -15,6 +17,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const rulesList = document.getElementById('rules-list');
   const btnExport = document.getElementById('btn-export');
   const inputImport = document.getElementById('input-import');
+  const inputVolume = document.getElementById('input-companion-volume');
+  const valVolume = document.getElementById('val-companion-volume');
+  const btnPreviewVoice = document.getElementById('btn-preview-voice');
+  const btnResetCoords = document.getElementById('btn-reset-coords');
+  const inputStudyEnabled = document.getElementById('input-study-enabled');
+  const inputStudyMinutes = document.getElementById('input-study-minutes');
+  const inputBreakMinutes = document.getElementById('input-break-minutes');
   const statusMsg = document.getElementById('status-msg');
 
   let current = await getSettings();
@@ -82,6 +91,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     scheduleFields.hidden = selectAutoMode.value !== 'schedule';
     inputStart.value = current.scheduleStart || '20:00';
     inputEnd.value = current.scheduleEnd || '07:00';
+    inputVolume.value = String(current.companionVolume ?? 85);
+    valVolume.textContent = `${current.companionVolume ?? 85}%`;
+    inputStudyEnabled.checked = Boolean(current.studyTimerEnabled);
+    inputStudyMinutes.value = String(current.studyMinutes ?? 25);
+    inputBreakMinutes.value = String(current.breakMinutes ?? 5);
     renderRules();
   };
 
@@ -122,6 +136,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderRules();
     showStatus(`Saved rule for ${host}.`);
   });
+
+  inputVolume.addEventListener('input', () => {
+    valVolume.textContent = `${inputVolume.value}%`;
+  });
+  inputVolume.addEventListener('change', async () => {
+    current = await saveSettings({ companionVolume: Number(inputVolume.value) });
+    showStatus(`Volume set to ${current.companionVolume}%.`);
+  });
+  btnPreviewVoice.addEventListener('click', () => {
+    const buddy = resolveCompanion(current.companionId, current.themeId) ?? resolveCompanion('miku', current.themeId);
+    playCompanionAudio(buddy, 0, true, { volume: Number(inputVolume.value) });
+    showStatus('Playing voice preview.');
+  });
+  btnResetCoords.addEventListener('click', async () => {
+    current = await saveSettings({ companionCoords: null });
+    showStatus('Companion position reset to default corner.');
+  });
+  const saveStudy = async () => {
+    current = await saveSettings({
+      studyTimerEnabled: inputStudyEnabled.checked,
+      studyMinutes: Number(inputStudyMinutes.value) || 25,
+      breakMinutes: Number(inputBreakMinutes.value) || 5,
+    });
+    showStatus(current.studyTimerEnabled ? `Study timer active (${current.studyMinutes} min).` : 'Study timer paused.');
+  };
+  inputStudyEnabled.addEventListener('change', saveStudy);
+  inputStudyMinutes.addEventListener('change', saveStudy);
+  inputBreakMinutes.addEventListener('change', saveStudy);
 
   btnExport.addEventListener('click', () => {
     const blob = new Blob([exportSettingsJson(current)], { type: 'application/json' });

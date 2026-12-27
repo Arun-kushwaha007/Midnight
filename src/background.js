@@ -75,6 +75,9 @@ if (api?.runtime?.onStartup) {
     if (!changes || Object.hasOwn(changes, 'autoMode')) {
       await syncScheduleAlarm(await getSettings());
     }
+    if (!changes || Object.hasOwn(changes, 'studyTimerEnabled') || Object.hasOwn(changes, 'studyMinutes')) {
+      await syncStudyAlarm(await getSettings());
+    }
   });
 }
 
@@ -88,6 +91,9 @@ if (api?.storage?.onChanged) {
     await refreshActiveBadge();
     if (!changes || Object.hasOwn(changes, 'autoMode')) {
       await syncScheduleAlarm(await getSettings());
+    }
+    if (!changes || Object.hasOwn(changes, 'studyTimerEnabled') || Object.hasOwn(changes, 'studyMinutes')) {
+      await syncStudyAlarm(await getSettings());
     }
   });
 }
@@ -187,6 +193,7 @@ if (api?.commands?.onCommand) {
 }
 
 const SCHEDULE_ALARM = 'midnight-schedule-tick';
+const STUDY_ALARM = 'midnight-study-timer';
 
 async function syncScheduleAlarm(settings) {
   if (!api?.alarms) return;
@@ -201,14 +208,36 @@ async function syncScheduleAlarm(settings) {
   }
 }
 
+async function syncStudyAlarm(settings) {
+  if (!api?.alarms) return;
+  try {
+    if (settings?.studyTimerEnabled) {
+      const minutes = Math.min(90, Math.max(5, Number(settings.studyMinutes) || 25));
+      api.alarms.create(STUDY_ALARM, { periodInMinutes: minutes });
+    } else {
+      await api.alarms.clear(STUDY_ALARM);
+    }
+  } catch {
+    // Ignore alarms errors in restricted contexts.
+  }
+}
+
 if (api?.alarms?.onAlarm) {
   api.alarms.onAlarm.addListener(async (alarm) => {
-    if (alarm?.name !== SCHEDULE_ALARM) return;
-    const settings = await getSettings();
-    const target = await getCommandTab();
-    await updateBadge(settings, target?.url, target?.id);
-    await notifyTab(target, settings);
+    if (alarm?.name === SCHEDULE_ALARM) {
+      const settings = await getSettings();
+      const target = await getCommandTab();
+      await updateBadge(settings, target?.url, target?.id);
+      await notifyTab(target, settings);
+      return;
+    }
+    if (alarm?.name === STUDY_ALARM) {
+      const target = await getCommandTab();
+      if (target?.id && api?.tabs?.sendMessage) {
+        await api.tabs.sendMessage(target.id, { type: 'STUDY_TIMER_TICK', phase: 'break' }).catch(() => {});
+      }
+    }
   });
 }
 
-void getSettings().then(syncScheduleAlarm).catch(() => {});
+void getSettings().then((s) => Promise.all([syncScheduleAlarm(s), syncStudyAlarm(s)])).catch(() => {});

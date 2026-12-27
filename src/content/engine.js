@@ -21,6 +21,7 @@ import {
   syncAnimeBuddy,
   removeAnimeBuddy,
   resetBuddyDismissed,
+  showStudyBreakBubble,
 } from './companion.js';
 
 const ENGINE_CSS = /* @midnight-css */ '';
@@ -415,6 +416,10 @@ if (!alreadyInitialized) {
       if (msg?.type === 'SETTINGS_UPDATED' && msg.settings) {
         settingsVersion += 1;
         handleSettingsUpdate(msg.settings);
+        return;
+      }
+      if (msg?.type === 'STUDY_TIMER_TICK' && isTopFrame()) {
+        showStudyBreakBubble(msg.phase || 'break');
         return;
       }
       if (msg?.type === 'GET_PAGE_STATUS' && isTopFrame()) {

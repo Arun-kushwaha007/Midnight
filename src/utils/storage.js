@@ -18,6 +18,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   companionSize: 68,
   companionPosition: 'bottom-right',
   companionVoice: true,
+  companionVolume: 85,
+  companionCoords: null,
+  studyTimerEnabled: false,
+  studyMinutes: 25,
+  breakMinutes: 5,
   disabledSites: [],
   forcedSites: [],
   autoMode: 'manual',
@@ -48,9 +53,12 @@ const NUMERIC_BOUNDS = {
   mediaDim: [50, 100],
   sepia: [0, 100],
   companionSize: [48, 96],
+  companionVolume: [0, 100],
+  studyMinutes: [5, 90],
+  breakMinutes: [1, 30],
 };
 
-const BOOLEAN_KEYS = ['enabled', 'companionEnabled', 'companionVoice'];
+const BOOLEAN_KEYS = ['enabled', 'companionEnabled', 'companionVoice', 'studyTimerEnabled'];
 const STRING_KEYS = ['themeId', 'companionId', 'companionPosition'];
 
 function sanitizeSiteList(value) {
@@ -92,6 +100,22 @@ export function sanitizeStored(stored) {
   merged.scheduleStart = parseScheduleMinutes(merged.scheduleStart) !== null ? merged.scheduleStart.trim() : defaults.scheduleStart;
   merged.scheduleEnd = parseScheduleMinutes(merged.scheduleEnd) !== null ? merged.scheduleEnd.trim() : defaults.scheduleEnd;
   merged.siteRules = sanitizeSiteRules(merged.siteRules);
+  const coords = merged.companionCoords;
+  if (
+    coords &&
+    typeof coords === 'object' &&
+    typeof coords.xRatio === 'number' &&
+    Number.isFinite(coords.xRatio) &&
+    typeof coords.yRatio === 'number' &&
+    Number.isFinite(coords.yRatio)
+  ) {
+    merged.companionCoords = {
+      xRatio: Math.min(1, Math.max(0, coords.xRatio)),
+      yRatio: Math.min(1, Math.max(0, coords.yRatio)),
+    };
+  } else {
+    merged.companionCoords = null;
+  }
   return merged;
 }
 

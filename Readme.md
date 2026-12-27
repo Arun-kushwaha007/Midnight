@@ -11,7 +11,9 @@ Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension f
 
 ## 📸 Screenshots
 
-![Midnight Popup & Spy x Family Theme](.github/screenshots/screenshot-1-popup.png)
+| Popup (`v1.1.0` & Spy × Family) | Settings Page (Auto Mode, Rules & Study Timer) |
+| :---: | :---: |
+| <img src=".github/screenshots/screenshot-1-popup.png" alt="Midnight v1.1.0 Popup & Spy x Family Theme" width="320" /> | <img src=".github/screenshots/screenshot-4-options.png" alt="Midnight Settings Page" width="420" /> |
 
 | Nord Theme (Before / After) | Anime Companion (Before / After) |
 | :---: | :---: |
@@ -27,9 +29,10 @@ Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension f
   - **Cute (4)**: *Sakura Milk*, *Matcha Night*, *Berry Choco*, *Sleepy Cloud*
   - **Cinema (4)**: *The Matrix*, *Blade Runner*, *Arrakis*, *Gotham Noir*
 - **Flash-Free & Code-Aware Engine**: Injects CSS custom properties at `document_start`, keeps `<pre>` / `<code>` readable via contrast boosting, and avoids distorting media.
-- **Tactile Fine-Tuning Sliders**: Live *Contrast*, *Brightness*, and *Media Dim* adjustments with instant preview inside the popup.
-- **Interactive On-Screen Companions**: Draggable transparent anime sticker companions with viewport-clamped Japanese/English speech bubbles, size/corner controls, and short pure-dialogue voice toggle.
-- **Per-Site Toggle & Clean Teardown**: Disable Midnight on specific domains in one click. Turning Midnight OFF removes every injected `<style>`, attribute, and inline variable cleanly.
+- **Tactile Fine-Tuning Sliders**: Live *Contrast*, *Brightness*, *Media Dim*, and *Warmth* adjustments with instant preview inside the popup.
+- **Auto Mode & Daily Schedule**: Follow your OS dark mode automatically or set a custom daily schedule, powered by local browser alarms.
+- **Settings Page, Per-Site Rules & Backup**: Manage per-site overrides (including `localhost:port`), toggle Midnight in one click, and export or import your settings as JSON. Turning Midnight OFF removes every injected `<style>`, attribute, and inline variable cleanly.
+- **Interactive On-Screen Companions**: Draggable transparent anime stickers (with SVG fallback) featuring viewport-clamped Japanese/English speech bubbles, size/corner controls, saved drag positions, fullscreen auto-hide, idle sleep dim, volume slider, automatic media ducking, cross-tab audio lock, and an offline Study Timer.
 - **100% Offline & Private**: Zero npm runtime dependencies, zero telemetry, zero external network requests. See [PRIVACY.md](PRIVACY.md).
 
 ---
@@ -66,7 +69,7 @@ To change the keys in Chrome, Edge, Brave or Arc, open `chrome://extensions/shor
 
 ## 🛠️ Development, Testing & Store Packaging
 
-Requires **Node.js v18+** (uses zero external npm packages — only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:zlib`):
+Requires **Node.js v18+** (uses zero external npm packages, only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:zlib`):
 
 ```bash
 # Run all unit & manifest tests

@@ -1,5 +1,6 @@
 import { getTheme } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
+import { resolveEffectiveEnabled, resolveSiteSettings } from '../utils/settings-rules.js';
 import { scheduleFrame, cancelFrame } from '../utils/frames.js';
 import {
   EARLY_STYLE_ID,
@@ -386,8 +387,8 @@ function activate(settings) {
 }
 
 function handleSettingsUpdate(settings) {
-  if (settings?.enabled) {
-    activate(settings);
+  if (resolveEffectiveEnabled(settings)) {
+    activate(resolveSiteSettings(settings, globalThis.location?.href ?? ''));
   } else {
     stopWatchingPageDarkMode();
     teardown();

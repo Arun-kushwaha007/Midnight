@@ -12,6 +12,7 @@ const TARGETS = ['chrome', 'firefox'];
 
 const STATIC_COPY_ENTRIES = [
   { from: 'src/popup', to: 'src/popup' },
+  { from: 'src/options', to: 'src/options' },
   { from: 'src/themes.js', to: 'src/themes.js' },
   { from: 'src/utils', to: 'src/utils' },
   { from: 'src/assets', to: 'src/assets' },
@@ -86,6 +87,14 @@ function bundleToIife(entryRelPath) {
     const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
     bundled = bundled.replaceAll('__MIDNIGHT_ENGINE_CSS__', () => cssLiteral);
   }
+
+  // Strip standalone JSDoc blocks, full-line comments, and leading indent from dist bundles.
+  bundled = bundled
+    .replace(/^[ \t]*\/\*\*[\s\S]*?\*\/[ \t]*\r?\n?/gm, '')
+    .replace(/^[ \t]*\/\/[^\r\n]*\r?\n?/gm, '')
+    .replace(/^[ \t]+/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
   const output = `(() => {\n'use strict';\n${bundled}\n})();\n`;
   new vm.Script(output, { filename: entryRelPath });

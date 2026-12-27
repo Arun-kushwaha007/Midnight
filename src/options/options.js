@@ -1,0 +1,152 @@
+import { THEMES, getTheme } from '../themes.js';
+import { getSettings, saveSettings } from '../utils/storage.js';
+import { exportSettingsJson, importSettingsJson } from '../utils/backup.js';
+import { applyPopupTheme } from '../popup/popup-helpers.js';
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const selectAutoMode = document.getElementById('select-auto-mode');
+  const scheduleFields = document.getElementById('schedule-fields');
+  const inputStart = document.getElementById('input-schedule-start');
+  const inputEnd = document.getElementById('input-schedule-end');
+  const ruleForm = document.getElementById('rule-form');
+  const inputRuleHost = document.getElementById('input-rule-host');
+  const selectRuleTheme = document.getElementById('select-rule-theme');
+  const inputRuleMediaDim = document.getElementById('input-rule-mediadim');
+  const rulesList = document.getElementById('rules-list');
+  const btnExport = document.getElementById('btn-export');
+  const inputImport = document.getElementById('input-import');
+  const statusMsg = document.getElementById('status-msg');
+
+  let current = await getSettings();
+  applyPopupTheme(getTheme(current.themeId));
+
+  const defaultOpt = document.createElement('option');
+  defaultOpt.value = '';
+  defaultOpt.textContent = 'Keep global theme';
+  selectRuleTheme.appendChild(defaultOpt);
+  for (const theme of Object.values(THEMES)) {
+    const opt = document.createElement('option');
+    opt.value = theme.id;
+    opt.textContent = theme.name;
+    selectRuleTheme.appendChild(opt);
+  }
+
+  const showStatus = (msg) => {
+    statusMsg.textContent = msg;
+  };
+
+  const renderRules = () => {
+    rulesList.replaceChildren();
+    const entries = Object.entries(current.siteRules ?? {});
+    if (entries.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'rule-meta';
+      empty.textContent = 'No per-site overrides saved yet.';
+      rulesList.appendChild(empty);
+      return;
+    }
+    for (const [host, rule] of entries) {
+      const li = document.createElement('li');
+      li.className = 'rule-item';
+
+      const info = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = host;
+      const meta = document.createElement('span');
+      meta.className = 'rule-meta';
+      const parts = [];
+      if (rule.themeId) parts.push(`Theme: ${getTheme(rule.themeId).name}`);
+      if (typeof rule.mediaDim === 'number') parts.push(`Media Dim: ${rule.mediaDim}%`);
+      meta.textContent = parts.length ? `  ${parts.join(' · ')}` : '';
+      info.append(strong, meta);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn-remove';
+      removeBtn.textContent = 'Remove';
+      removeBtn.addEventListener('click', async () => {
+        const nextRules = { ...(current.siteRules ?? {}) };
+        delete nextRules[host];
+        current = await saveSettings({ siteRules: nextRules });
+        renderRules();
+        showStatus(`Removed rule for ${host}.`);
+      });
+
+      li.append(info, removeBtn);
+      rulesList.appendChild(li);
+    }
+  };
+
+  const syncUI = () => {
+    selectAutoMode.value = current.autoMode || 'manual';
+    scheduleFields.hidden = selectAutoMode.value !== 'schedule';
+    inputStart.value = current.scheduleStart || '20:00';
+    inputEnd.value = current.scheduleEnd || '07:00';
+    renderRules();
+  };
+
+  syncUI();
+
+  selectAutoMode.addEventListener('change', async () => {
+    current = await saveSettings({ autoMode: selectAutoMode.value });
+    syncUI();
+    showStatus('Auto Mode updated.');
+  });
+
+  const saveSchedule = async () => {
+    current = await saveSettings({
+      scheduleStart: inputStart.value || '20:00',
+      scheduleEnd: inputEnd.value || '07:00',
+    });
+    showStatus('Schedule saved.');
+  };
+  inputStart.addEventListener('change', saveSchedule);
+  inputEnd.addEventListener('change', saveSchedule);
+
+  ruleForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const host = inputRuleHost.value.trim().toLowerCase().replace(/\.+$/, '').replace(/^(?:www\.)+/, '');
+    if (!host) return;
+    const rule = {};
+    if (selectRuleTheme.value) rule.themeId = selectRuleTheme.value;
+    if (inputRuleMediaDim.value !== '') {
+      const dim = Number(inputRuleMediaDim.value);
+      if (Number.isFinite(dim)) rule.mediaDim = Math.min(100, Math.max(50, dim));
+    }
+    if (Object.keys(rule).length === 0) {
+      showStatus('Pick a theme or Media Dim value for this rule.');
+      return;
+    }
+    current = await saveSettings({ siteRules: { ...(current.siteRules ?? {}), [host]: rule } });
+    ruleForm.reset();
+    renderRules();
+    showStatus(`Saved rule for ${host}.`);
+  });
+
+  btnExport.addEventListener('click', () => {
+    const blob = new Blob([exportSettingsJson(current)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'midnight-settings.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus('Exported midnight-settings.json.');
+  });
+
+  inputImport.addEventListener('change', async () => {
+    const file = inputImport.files?.[0];
+    if (!file) return;
+    try {
+      const imported = importSettingsJson(await file.text());
+      current = await saveSettings(imported);
+      applyPopupTheme(getTheme(current.themeId));
+      syncUI();
+      showStatus('Settings imported successfully.');
+    } catch (err) {
+      showStatus(`Import failed: ${err.message}`);
+    } finally {
+      inputImport.value = '';
+    }
+  });
+});

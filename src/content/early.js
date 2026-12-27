@@ -1,5 +1,6 @@
 import { getTheme, themeToCssVars } from '../themes.js';
 import { getSettings } from '../utils/storage.js';
+import { resolveEffectiveEnabled, resolveSiteSettings } from '../utils/settings-rules.js';
 import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList, isTopFrame } from '../utils/frame-utils.js';
 
 let version = 0;
@@ -10,7 +11,7 @@ function applyEarlySettings(settings) {
   const isForced = isSiteInList(settings?.forcedSites);
 
   if (
-    !settings?.enabled ||
+    !resolveEffectiveEnabled(settings) ||
     isSiteInList(settings.disabledSites) ||
     (darkSkipped && !isForced)
   ) {
@@ -25,11 +26,12 @@ function applyEarlySettings(settings) {
   if (!root || existing || document.getElementById(ENGINE_STYLE_ID)) return;
   if (!isTopFrame() && globalThis.location?.protocol === 'about:') return;
 
-  const theme = getTheme(settings.themeId);
+  const effective = resolveSiteSettings(settings, globalThis.location?.href ?? '');
+  const theme = getTheme(effective.themeId);
   const style = document.createElement('style');
   style.id = EARLY_STYLE_ID;
   style.textContent = [
-    `:root {\ncolor-scheme: dark !important;\n${themeToCssVars(theme, settings)}\n}`,
+    `:root {\ncolor-scheme: dark !important;\n${themeToCssVars(theme, effective)}\n}`,
     'html:not([data-midnight-transparent-frame="1"]), html:not([data-midnight-transparent-frame="1"]) body { background-color: var(--midnight-bg) !important; color: var(--midnight-text) !important; }',
   ].join('\n');
 

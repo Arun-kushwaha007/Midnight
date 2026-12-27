@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, getSettings, saveSettings, updateSettings } from './utils/storage.js';
+import { resolveEffectiveEnabled } from './utils/settings-rules.js';
 import { THEMES, THEME_CATEGORIES, getTheme } from './themes.js';
 import { getSiteKey, isHostInList, isRestrictedUrl, removeHostFromList } from './popup/popup-helpers.js';
 
@@ -28,7 +29,7 @@ export async function updateBadge(settings, tabUrl, tabId) {
   }
 
   const isEnabled =
-    Boolean(settings?.enabled) &&
+    resolveEffectiveEnabled(settings) &&
     !isRestrictedUrl(resolvedUrl) &&
     !isHostInList(settings?.disabledSites, getSiteKey(resolvedUrl));
   const text = isEnabled ? 'ON' : 'OFF';
@@ -71,6 +72,9 @@ if (api?.runtime?.onInstalled) {
 if (api?.runtime?.onStartup) {
   api.runtime.onStartup.addListener(async () => {
     await refreshActiveBadge();
+    if (!changes || Object.hasOwn(changes, 'autoMode')) {
+      await syncScheduleAlarm(await getSettings());
+    }
   });
 }
 
@@ -82,6 +86,9 @@ if (api?.storage?.onChanged) {
       if (keys.length === 1 && keys[0] === '__midnightUseLocal') return;
     }
     await refreshActiveBadge();
+    if (!changes || Object.hasOwn(changes, 'autoMode')) {
+      await syncScheduleAlarm(await getSettings());
+    }
   });
 }
 
@@ -178,3 +185,30 @@ if (api?.commands?.onCommand) {
     void handleCommand(command, tab);
   });
 }
+
+const SCHEDULE_ALARM = 'midnight-schedule-tick';
+
+async function syncScheduleAlarm(settings) {
+  if (!api?.alarms) return;
+  try {
+    if (settings?.autoMode === 'schedule') {
+      api.alarms.create(SCHEDULE_ALARM, { periodInMinutes: 1 });
+    } else {
+      await api.alarms.clear(SCHEDULE_ALARM);
+    }
+  } catch {
+    // Ignore alarms errors in restricted contexts.
+  }
+}
+
+if (api?.alarms?.onAlarm) {
+  api.alarms.onAlarm.addListener(async (alarm) => {
+    if (alarm?.name !== SCHEDULE_ALARM) return;
+    const settings = await getSettings();
+    const target = await getCommandTab();
+    await updateBadge(settings, target?.url, target?.id);
+    await notifyTab(target, settings);
+  });
+}
+
+void getSettings().then(syncScheduleAlarm).catch(() => {});

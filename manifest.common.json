@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Midnight",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Turn any light-mode website into a comfortable, aesthetic dark-mode experience with curated palettes.",
   "homepage_url": "https://github.com/Arun-kushwaha007/Midnight",
   "icons": {

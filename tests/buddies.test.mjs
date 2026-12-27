@@ -31,11 +31,6 @@ describe('Anime Buddies Registry', () => {
       assert.ok(typeof buddy.quote === 'string' && buddy.quote.length > 0, `${id} must have quote`);
       assert.ok(Array.isArray(buddy.japanese) && buddy.japanese.length > 0, `${id} must have japanese voice lines`);
 
-      assert.ok(
-        buddy.asset || buddy.svg,
-        `${id} must have either an asset file path or inline SVG`
-      );
-
       if (buddy.asset) {
         const absPath = path.resolve(buddy.asset);
         assert.ok(
@@ -62,12 +57,9 @@ describe('Anime Buddies Registry', () => {
         }
       }
 
-      if (buddy.svg) {
-        assert.ok(
-          buddy.svg.includes('<svg') && buddy.svg.includes('</svg>'),
-          `SVG for ${id} must be valid SVG markup`
-        );
-      }
+      assert.equal(typeof buddy.svg, 'string', `${id} must have an inline SVG`);
+      assert.match(buddy.svg, /^<svg[\s\S]*<\/svg>$/, `SVG for ${id} must be well-formed root markup`);
+      assert.match(buddy.svg, /\bviewBox="[^"]+"/, `SVG for ${id} must have a viewBox`);
     }
   });
 

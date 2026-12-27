@@ -77,6 +77,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   let activeHostname = '';
   let pageStatus = null;
   const defaultMediaNodes = Array.from(previewMedia.childNodes).map((n) => n.cloneNode(true));
+  const createSvgPreview = (svg) => {
+    if (!svg || typeof DOMParser !== 'function') return null;
+    const svgDoc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const svgRoot = svgDoc?.documentElement;
+    if (svgRoot?.tagName?.toLowerCase() !== 'svg') return null;
+    const imported = document.importNode(svgRoot, true);
+    imported.setAttribute('width', '36');
+    imported.setAttribute('height', '36');
+    return imported;
+  };
 
   for (const opt of COMPANION_OPTIONS) {
     const el = document.createElement('option');
@@ -196,18 +206,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       img.height = 36;
       img.style.objectFit = 'contain';
       img.style.display = 'block';
+      img.addEventListener('error', () => {
+        if (img.dataset.fallbackApplied === 'true') return;
+        img.dataset.fallbackApplied = 'true';
+        const fallback = createSvgPreview(buddy.svg);
+        if (fallback) img.replaceWith(fallback);
+      }, { once: true });
       previewMedia.appendChild(img);
-    } else if (buddy?.svg && typeof DOMParser === 'function') {
-      const svgDoc = new DOMParser().parseFromString(buddy.svg, 'image/svg+xml');
-      const svgRoot = svgDoc?.documentElement;
-      if (svgRoot && svgRoot.tagName.toLowerCase() === 'svg') {
-        const imported = document.importNode(svgRoot, true);
-        imported.setAttribute('width', '36');
-        imported.setAttribute('height', '36');
-        previewMedia.appendChild(imported);
-      } else {
-        defaultMediaNodes.forEach((n) => previewMedia.appendChild(n.cloneNode(true)));
-      }
+    } else if (buddy?.svg) {
+      const fallback = createSvgPreview(buddy.svg);
+      if (fallback) previewMedia.appendChild(fallback);
+      else defaultMediaNodes.forEach((n) => previewMedia.appendChild(n.cloneNode(true)));
     } else {
       defaultMediaNodes.forEach((n) => previewMedia.appendChild(n.cloneNode(true)));
     }

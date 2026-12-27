@@ -48,6 +48,30 @@
         <ul id="rules-list" class="rules-list" aria-live="polite"></ul>
       </section>
 
+      <section class="card" aria-labelledby="companion-audio-heading">
+        <h2 id="companion-audio-heading">Companion Audio &amp; Study Timer</h2>
+        <div class="field-row">
+          <label for="input-companion-volume">Voice &amp; chime volume</label>
+          <input type="range" id="input-companion-volume" min="0" max="100" value="85" />
+          <output id="val-companion-volume" for="input-companion-volume">85%</output>
+          <button type="button" id="btn-preview-voice" class="btn-secondary">Preview voice</button>
+          <button type="button" id="btn-reset-coords" class="btn-secondary">Reset position</button>
+        </div>
+        <div class="field-row">
+          <label><input type="checkbox" id="input-study-enabled" /> Enable offline Study Timer (break/hydrate reminder)</label>
+        </div>
+        <div class="field-grid">
+          <label>
+            Focus minutes
+            <input type="number" id="input-study-minutes" min="5" max="90" value="25" />
+          </label>
+          <label>
+            Break minutes
+            <input type="number" id="input-break-minutes" min="1" max="30" value="5" />
+          </label>
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="backup-heading">
         <h2 id="backup-heading">Offline Backup</h2>
         <div class="backup-actions">

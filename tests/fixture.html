@@ -18,6 +18,9 @@
     }
 
     header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
       background: #f8fafc;
       border-bottom: 1px solid #e2e8f0;
       padding: 16px 24px;
@@ -243,6 +246,13 @@
         <div style="padding:12px;border-radius:6px;background:radial-gradient(circle,#fff,#e2e8f0);color:#111;">light radial-gradient</div>
         <div style="padding:12px;border-radius:6px;background:conic-gradient(#fff,#e2e8f0,#f8fafc);color:#111;">light conic-gradient</div>
         <div style="padding:12px;border-radius:6px;background:linear-gradient(black,#f0f0f0);color:#fff;">mixed dark+light (keep)</div>
+        <div style="padding:12px;border-radius:6px;background:linear-gradient(rgba(0,0,0,0.45),rgba(0,0,0,0.45)),url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect width=%2240%22 height=%2240%22 fill=%22%233b82f6%22/></svg>');color:#fff;">scrim + url() (keep)</div>
+      </div>
+      <div style="margin-top:12px;display:flex;align-items:center;gap:10px;">
+        <svg width="28" height="28" viewBox="0 0 28 28" role="img" aria-label="Dark transparent logo">
+          <path d="M14 2 L24 22 L4 22 Z" fill="#111827" />
+        </svg>
+        <span style="font-size:13px;color:#475569;">Dark transparent SVG logo</span>
       </div>
     </section>
 

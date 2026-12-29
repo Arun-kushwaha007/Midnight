@@ -66,18 +66,21 @@ if (api?.runtime?.onInstalled) {
       await saveSettings(settings);
     }
     await updateBadge(settings);
+    await Promise.all([
+      syncScheduleAlarm(settings, { preserveExisting: true }),
+      syncStudyAlarm(settings, { preserveExisting: true }),
+    ]);
   });
 }
 
 if (api?.runtime?.onStartup) {
   api.runtime.onStartup.addListener(async () => {
-    await refreshActiveBadge();
-    if (!changes || Object.hasOwn(changes, 'autoMode')) {
-      await syncScheduleAlarm(await getSettings());
-    }
-    if (!changes || Object.hasOwn(changes, 'studyTimerEnabled') || Object.hasOwn(changes, 'studyMinutes')) {
-      await syncStudyAlarm(await getSettings());
-    }
+    const settings = await getSettings();
+    await updateBadge(settings);
+    await Promise.all([
+      syncScheduleAlarm(settings, { preserveExisting: true }),
+      syncStudyAlarm(settings, { preserveExisting: true }),
+    ]);
   });
 }
 
@@ -195,10 +198,14 @@ if (api?.commands?.onCommand) {
 const SCHEDULE_ALARM = 'midnight-schedule-tick';
 const STUDY_ALARM = 'midnight-study-timer';
 
-async function syncScheduleAlarm(settings) {
+async function syncScheduleAlarm(settings, { preserveExisting = false } = {}) {
   if (!api?.alarms) return;
   try {
     if (settings?.autoMode === 'schedule') {
+      if (preserveExisting && typeof api.alarms.get === 'function') {
+        const existing = await api.alarms.get(SCHEDULE_ALARM);
+        if (existing?.periodInMinutes === 1) return;
+      }
       api.alarms.create(SCHEDULE_ALARM, { periodInMinutes: 1 });
     } else {
       await api.alarms.clear(SCHEDULE_ALARM);
@@ -208,11 +215,15 @@ async function syncScheduleAlarm(settings) {
   }
 }
 
-async function syncStudyAlarm(settings) {
+async function syncStudyAlarm(settings, { preserveExisting = false } = {}) {
   if (!api?.alarms) return;
   try {
     if (settings?.studyTimerEnabled) {
       const minutes = Math.min(90, Math.max(5, Number(settings.studyMinutes) || 25));
+      if (preserveExisting && typeof api.alarms.get === 'function') {
+        const existing = await api.alarms.get(STUDY_ALARM);
+        if (existing?.periodInMinutes === minutes) return;
+      }
       api.alarms.create(STUDY_ALARM, { periodInMinutes: minutes });
     } else {
       await api.alarms.clear(STUDY_ALARM);
@@ -240,4 +251,9 @@ if (api?.alarms?.onAlarm) {
   });
 }
 
-void getSettings().then((s) => Promise.all([syncScheduleAlarm(s), syncStudyAlarm(s)])).catch(() => {});
+void getSettings()
+  .then((s) => Promise.all([
+    syncScheduleAlarm(s, { preserveExisting: true }),
+    syncStudyAlarm(s, { preserveExisting: true }),
+  ]))
+  .catch(() => {});

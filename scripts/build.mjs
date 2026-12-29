@@ -82,10 +82,6 @@ function bundleToIife(entryRelPath) {
     const cssPath = path.join(ROOT, 'src/content/styles.css');
     const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
     bundled = bundled.replace("/* @midnight-css */ ''", () => cssLiteral);
-  } else if (bundled.includes('__MIDNIGHT_ENGINE_CSS__')) {
-    const cssPath = path.join(ROOT, 'src/content/styles.css');
-    const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
-    bundled = bundled.replaceAll('__MIDNIGHT_ENGINE_CSS__', () => cssLiteral);
   }
 
   // Strip standalone JSDoc blocks, full-line comments, and leading indent from dist bundles.
@@ -153,7 +149,7 @@ function createManifest(commonManifest, target) {
     browser_specific_settings: {
       gecko: {
         id: 'midnight@ak.project',
-        strict_min_version: '109.0',
+        strict_min_version: '140.0',
         data_collection_permissions: {
           required: ['none'],
         },

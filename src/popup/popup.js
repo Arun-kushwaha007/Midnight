@@ -249,13 +249,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   const persistSettings = async (partial) => {
-    await sliderSaveQueue.flush();
-    return persistAndNotify({
-      partial,
-      save: saveSettings,
-      notify: (settings) => notifyActiveTab(settings, { tab: activeTab }),
-      fallbackSettings: current,
-    });
+    try {
+      await sliderSaveQueue.flush();
+      return await persistAndNotify({
+        partial,
+        save: saveSettings,
+        notify: (settings) => notifyActiveTab(settings, { tab: activeTab }),
+        fallbackSettings: current,
+      });
+    } catch {
+      return current;
+    }
   };
 
   toggleEnabled.addEventListener('change', () => {

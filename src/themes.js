@@ -240,39 +240,54 @@ export const THEMES = {
   ...COMMUNITY_THEMES,
 };
 
+const SAFE_HEX_RE = /^#[0-9a-f]{3,8}$/i;
+
+function safeHex(value, fallback) {
+  return typeof value === 'string' && SAFE_HEX_RE.test(value.trim()) ? value.trim() : fallback;
+}
+
+function clampNumeric(value, min, max, fallback) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback;
+}
+
 /**
  * Resolve a theme by ID, falling back to DEFAULT_THEME_ID when unknown.
  * @param {string} themeId
  * @returns {typeof THEMES[keyof typeof THEMES]}
  */
 export function getTheme(themeId) {
-  return THEMES[themeId] ?? THEMES[DEFAULT_THEME_ID];
+  return typeof themeId === 'string' && Object.hasOwn(THEMES, themeId)
+    ? THEMES[themeId]
+    : THEMES[DEFAULT_THEME_ID];
 }
 
 /**
  * Serialize a theme and adjustment settings into CSS custom property declarations.
  * @param {typeof THEMES[keyof typeof THEMES]} theme
- * @param {{ contrast?: number, brightness?: number, mediaDim?: number }} [settings]
+ * @param {{ contrast?: number, brightness?: number, mediaDim?: number, sepia?: number }} [settings]
  * @returns {string}
  */
 export function themeToCssVars(theme, settings = {}) {
-  const resolvedTheme = theme ?? THEMES[DEFAULT_THEME_ID];
-  const contrast = settings.contrast ?? 100;
-  const brightness = settings.brightness ?? 100;
-  const mediaDim = (settings.mediaDim ?? 90) / 100;
-  const sepia = settings.sepia ?? 0;
+  const fallback = THEMES[DEFAULT_THEME_ID];
+  const resolvedTheme = theme ?? fallback;
+  const contrast = clampNumeric(settings.contrast, 50, 150, 100);
+  const brightness = clampNumeric(settings.brightness, 50, 150, 100);
+  const mediaDim = clampNumeric(settings.mediaDim, 50, 100, 90) / 100;
+  const sepia = clampNumeric(settings.sepia, 0, 100, 0);
 
   return [
-    `--midnight-bg: ${resolvedTheme.bg};`,
-    `--midnight-surface: ${resolvedTheme.surface};`,
-    `--midnight-surface-alt: ${resolvedTheme.surfaceAlt};`,
-    `--midnight-text: ${resolvedTheme.text};`,
-    `--midnight-text-muted: ${resolvedTheme.textMuted};`,
-    `--midnight-border: ${resolvedTheme.border};`,
-    `--midnight-accent: ${resolvedTheme.accent};`,
-    `--midnight-link: ${resolvedTheme.link};`,
-    `--midnight-code-bg: ${resolvedTheme.codeBg};`,
-    `--midnight-selection: ${resolvedTheme.selection};`,
+    `--midnight-bg: ${safeHex(resolvedTheme.bg, fallback.bg)};`,
+    `--midnight-surface: ${safeHex(resolvedTheme.surface, fallback.surface)};`,
+    `--midnight-surface-alt: ${safeHex(resolvedTheme.surfaceAlt, fallback.surfaceAlt)};`,
+    `--midnight-text: ${safeHex(resolvedTheme.text, fallback.text)};`,
+    `--midnight-text-muted: ${safeHex(resolvedTheme.textMuted, fallback.textMuted)};`,
+    `--midnight-border: ${safeHex(resolvedTheme.border, fallback.border)};`,
+    `--midnight-accent: ${safeHex(resolvedTheme.accent, fallback.accent)};`,
+    `--midnight-link: ${safeHex(resolvedTheme.link, fallback.link)};`,
+    `--midnight-code-bg: ${safeHex(resolvedTheme.codeBg, fallback.codeBg)};`,
+    `--midnight-selection: ${safeHex(resolvedTheme.selection, fallback.selection)};`,
     `--midnight-contrast: ${contrast}%;`,
     `--midnight-brightness: ${brightness}%;`,
     `--midnight-media-dim: ${mediaDim};`,

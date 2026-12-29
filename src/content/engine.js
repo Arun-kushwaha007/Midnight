@@ -207,7 +207,7 @@ function watchPageDarkMode() {
   const root = document.documentElement;
   if (darkWatchObserver || !root || typeof MutationObserver !== 'function') return;
   darkWatchObserver = new MutationObserver(() => {
-    if (!currentSettings?.enabled || isSiteInList(currentSettings.disabledSites)) return;
+    if (!resolveEffectiveEnabled(currentSettings) || isSiteInList(currentSettings.disabledSites)) return;
     if (isSiteInList(currentSettings.forcedSites) || !detectAlreadyDark()) {
       stopWatchingPageDarkMode();
       pageAlreadyDark = false;
@@ -423,7 +423,9 @@ if (!alreadyInitialized) {
         return;
       }
       if (msg?.type === 'GET_PAGE_STATUS' && isTopFrame()) {
-        if (!isActive || pageAlreadyDark === null) {
+        if (pageAlreadyDark === null) {
+          pageAlreadyDark = detectAlreadyDark();
+        } else if (!isActive) {
           pageAlreadyDark = detectAlreadyDark();
         }
         sendResponse({ alreadyDark: pageAlreadyDark, active: isActive });
@@ -432,7 +434,14 @@ if (!alreadyInitialized) {
   }
 
   const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
-  storageApi?.onChanged?.addListener(refreshSettings);
+  storageApi?.onChanged?.addListener((changes, areaName) => {
+    if (areaName && areaName !== 'sync' && areaName !== 'local') return;
+    if (changes && typeof changes === 'object') {
+      const keys = Object.keys(changes);
+      if (keys.length === 1 && keys[0] === '__midnightUseLocal') return;
+    }
+    refreshSettings();
+  });
 
   if (typeof document !== 'undefined' && document.documentElement) {
     globalThis.__midnightEngineOwned = true;

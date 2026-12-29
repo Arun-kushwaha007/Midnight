@@ -24,7 +24,7 @@
             <option value="schedule">Local schedule</option>
           </select>
         </div>
-        <div id="schedule-fields" class="field-grid">
+        <div id="schedule-fields" class="field-grid" hidden>
           <label>
             Start time
             <input type="time" id="input-schedule-start" value="20:00" />
@@ -58,7 +58,7 @@
           <button type="button" id="btn-reset-coords" class="btn-secondary">Reset position</button>
         </div>
         <div class="field-row">
-          <label><input type="checkbox" id="input-study-enabled" /> Enable offline Study Timer (break/hydrate reminder)</label>
+          <label class="checkbox-label"><input type="checkbox" id="input-study-enabled" /> Enable offline Study Timer (break/hydrate reminder)</label>
         </div>
         <div class="field-grid">
           <label>

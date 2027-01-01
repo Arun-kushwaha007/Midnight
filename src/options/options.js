@@ -5,6 +5,8 @@ import { getSettings, saveSettings } from '../utils/storage.js';
 import { exportSettingsJson, importSettingsJson } from '../utils/backup.js';
 import { applyPopupTheme } from '../popup/popup-helpers.js';
 
+const MAX_BACKUP_BYTES = 512 * 1024;
+
 document.addEventListener('DOMContentLoaded', async () => {
   const selectAutoMode = document.getElementById('select-auto-mode');
   const scheduleFields = document.getElementById('schedule-fields');
@@ -179,6 +181,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   inputImport.addEventListener('change', async () => {
     const file = inputImport.files?.[0];
     if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      showStatus('Import failed: Backup file exceeds 512 KB limit.');
+      inputImport.value = '';
+      return;
+    }
     try {
       const imported = importSettingsJson(await file.text());
       current = await saveSettings(imported);

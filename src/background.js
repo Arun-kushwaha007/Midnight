@@ -66,18 +66,21 @@ if (api?.runtime?.onInstalled) {
       await saveSettings(settings);
     }
     await updateBadge(settings);
+    await Promise.all([
+      syncScheduleAlarm(settings, { preserveExisting: true }),
+      syncStudyAlarm(settings, { preserveExisting: true }),
+    ]);
   });
 }
 
 if (api?.runtime?.onStartup) {
   api.runtime.onStartup.addListener(async () => {
-    await refreshActiveBadge();
-    if (!changes || Object.hasOwn(changes, 'autoMode')) {
-      await syncScheduleAlarm(await getSettings());
-    }
-    if (!changes || Object.hasOwn(changes, 'studyTimerEnabled') || Object.hasOwn(changes, 'studyMinutes')) {
-      await syncStudyAlarm(await getSettings());
-    }
+    const settings = await getSettings();
+    await updateBadge(settings);
+    await Promise.all([
+      syncScheduleAlarm(settings, { preserveExisting: true }),
+      syncStudyAlarm(settings, { preserveExisting: true }),
+    ]);
   });
 }
 
@@ -89,11 +92,18 @@ if (api?.storage?.onChanged) {
       if (keys.length === 1 && keys[0] === '__midnightUseLocal') return;
     }
     await refreshActiveBadge();
-    if (!changes || Object.hasOwn(changes, 'autoMode')) {
-      await syncScheduleAlarm(await getSettings());
-    }
-    if (!changes || Object.hasOwn(changes, 'studyTimerEnabled') || Object.hasOwn(changes, 'studyMinutes')) {
-      await syncStudyAlarm(await getSettings());
+    const scheduleChanged = !changes || Object.hasOwn(changes, 'autoMode');
+    const studyChanged = !changes
+      || Object.hasOwn(changes, 'studyTimerEnabled')
+      || Object.hasOwn(changes, 'studyMinutes')
+      || Object.hasOwn(changes, 'breakMinutes')
+      || Object.hasOwn(changes, 'companionEnabled');
+    if (scheduleChanged || studyChanged) {
+      const settings = await getSettings();
+      await Promise.all([
+        scheduleChanged ? syncScheduleAlarm(settings) : null,
+        studyChanged ? syncStudyAlarm(settings) : null,
+      ]);
     }
   });
 }
@@ -193,12 +203,28 @@ if (api?.commands?.onCommand) {
 }
 
 const SCHEDULE_ALARM = 'midnight-schedule-tick';
-const STUDY_ALARM = 'midnight-study-timer';
+const STUDY_FOCUS_ALARM = 'midnight-study-focus';
+const STUDY_BREAK_ALARM = 'midnight-study-break';
 
-async function syncScheduleAlarm(settings) {
+function isStudyTimerActive(settings) {
+  return Boolean(settings?.studyTimerEnabled) && settings?.companionEnabled !== false;
+}
+
+async function clearStudyAlarms() {
+  await Promise.all([
+    api.alarms.clear(STUDY_FOCUS_ALARM),
+    api.alarms.clear(STUDY_BREAK_ALARM),
+  ]);
+}
+
+async function syncScheduleAlarm(settings, { preserveExisting = false } = {}) {
   if (!api?.alarms) return;
   try {
     if (settings?.autoMode === 'schedule') {
+      if (preserveExisting && typeof api.alarms.get === 'function') {
+        const existing = await api.alarms.get(SCHEDULE_ALARM);
+        if (existing?.periodInMinutes === 1) return;
+      }
       api.alarms.create(SCHEDULE_ALARM, { periodInMinutes: 1 });
     } else {
       await api.alarms.clear(SCHEDULE_ALARM);
@@ -208,15 +234,23 @@ async function syncScheduleAlarm(settings) {
   }
 }
 
-async function syncStudyAlarm(settings) {
+async function syncStudyAlarm(settings, { preserveExisting = false } = {}) {
   if (!api?.alarms) return;
   try {
-    if (settings?.studyTimerEnabled) {
-      const minutes = Math.min(90, Math.max(5, Number(settings.studyMinutes) || 25));
-      api.alarms.create(STUDY_ALARM, { periodInMinutes: minutes });
-    } else {
-      await api.alarms.clear(STUDY_ALARM);
+    if (!isStudyTimerActive(settings)) {
+      await clearStudyAlarms();
+      return;
     }
+    if (preserveExisting && typeof api.alarms.get === 'function') {
+      const [focusAlarm, breakAlarm] = await Promise.all([
+        api.alarms.get(STUDY_FOCUS_ALARM),
+        api.alarms.get(STUDY_BREAK_ALARM),
+      ]);
+      if (focusAlarm || breakAlarm) return;
+    }
+    const minutes = Math.min(90, Math.max(5, Number(settings.studyMinutes) || 25));
+    await clearStudyAlarms();
+    api.alarms.create(STUDY_FOCUS_ALARM, { delayInMinutes: minutes });
   } catch {
     // Ignore alarms errors in restricted contexts.
   }
@@ -231,13 +265,30 @@ if (api?.alarms?.onAlarm) {
       await notifyTab(target, settings);
       return;
     }
-    if (alarm?.name === STUDY_ALARM) {
-      const target = await getCommandTab();
-      if (target?.id && api?.tabs?.sendMessage) {
-        await api.tabs.sendMessage(target.id, { type: 'STUDY_TIMER_TICK', phase: 'break' }).catch(() => {});
+    if (alarm?.name === STUDY_FOCUS_ALARM || alarm?.name === STUDY_BREAK_ALARM) {
+      const settings = await getSettings();
+      if (!isStudyTimerActive(settings)) {
+        await clearStudyAlarms();
+        return;
       }
+      const nextPhase = alarm.name === STUDY_FOCUS_ALARM ? 'break' : 'focus';
+      const target = await getCommandTab();
+      if (target?.id && !isRestrictedUrl(target.url ?? '') && api?.tabs?.sendMessage) {
+        await api.tabs.sendMessage(target.id, { type: 'STUDY_TIMER_TICK', phase: nextPhase }).catch(() => {});
+      }
+      const nextAlarm = nextPhase === 'break' ? STUDY_BREAK_ALARM : STUDY_FOCUS_ALARM;
+      const nextMinutes = nextPhase === 'break'
+        ? Math.min(30, Math.max(1, Number(settings.breakMinutes) || 5))
+        : Math.min(90, Math.max(5, Number(settings.studyMinutes) || 25));
+      await clearStudyAlarms();
+      api.alarms.create(nextAlarm, { delayInMinutes: nextMinutes });
     }
   });
 }
 
-void getSettings().then((s) => Promise.all([syncScheduleAlarm(s), syncStudyAlarm(s)])).catch(() => {});
+void getSettings()
+  .then((s) => Promise.all([
+    syncScheduleAlarm(s, { preserveExisting: true }),
+    syncStudyAlarm(s, { preserveExisting: true }),
+  ]))
+  .catch(() => {});

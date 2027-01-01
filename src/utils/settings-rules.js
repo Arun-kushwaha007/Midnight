@@ -2,6 +2,8 @@ import { normalizeDomain } from './frame-utils.js';
 
 const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const VALID_MODES = new Set(['manual', 'os', 'schedule']);
+const BLOCKED_RULE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const SAFE_THEME_SLUG_RE = /^[a-z0-9-]+$/i;
 const RULE_BOUNDS = {
   contrast: [50, 150],
   brightness: [50, 150],
@@ -99,10 +101,13 @@ export function sanitizeSiteRules(raw) {
   for (const [rawKey, entry] of Object.entries(raw)) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const key = rawKey === 'file://' ? 'file://' : rawKey.trim().toLowerCase().replace(/\.+$/, '').replace(/^(?:www\.)+/, '');
-    if (!key) continue;
+    if (!key || BLOCKED_RULE_KEYS.has(key)) continue;
     const clean = {};
-    if (typeof entry.themeId === 'string' && entry.themeId.trim().length > 0) {
-      clean.themeId = entry.themeId.trim();
+    if (typeof entry.themeId === 'string') {
+      const themeSlug = entry.themeId.trim();
+      if (themeSlug.length > 0 && themeSlug.length <= 64 && SAFE_THEME_SLUG_RE.test(themeSlug)) {
+        clean.themeId = themeSlug;
+      }
     }
     for (const [prop, [min, max]] of Object.entries(RULE_BOUNDS)) {
       if (typeof entry[prop] === 'number' && Number.isFinite(entry[prop])) {

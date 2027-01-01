@@ -60,6 +60,8 @@ const NUMERIC_BOUNDS = {
 
 const BOOLEAN_KEYS = ['enabled', 'companionEnabled', 'companionVoice', 'studyTimerEnabled'];
 const STRING_KEYS = ['themeId', 'companionId', 'companionPosition'];
+const ALLOWED_POSITIONS = new Set(['bottom-right', 'bottom-left']);
+const SAFE_ID_RE = /^[a-z0-9-]+$/i;
 
 function sanitizeSiteList(value) {
   return Array.isArray(value)
@@ -72,8 +74,12 @@ export function sanitizeStored(stored) {
   if (!stored || typeof stored !== 'object') {
     return defaults;
   }
-  const { [LOCAL_FALLBACK_KEY]: _ignored, ...clean } = stored;
-  const merged = { ...defaults, ...clean };
+  const merged = { ...defaults };
+  for (const key of Object.keys(defaults)) {
+    if (key !== LOCAL_FALLBACK_KEY && Object.hasOwn(stored, key)) {
+      merged[key] = stored[key];
+    }
+  }
 
   for (const key of BOOLEAN_KEYS) {
     if (typeof merged[key] !== 'boolean') {
@@ -92,6 +98,15 @@ export function sanitizeStored(stored) {
     if (typeof merged[key] !== 'string' || merged[key].length === 0) {
       merged[key] = defaults[key];
     }
+  }
+  if (merged.themeId.length > 64 || !SAFE_ID_RE.test(merged.themeId)) {
+    merged.themeId = defaults.themeId;
+  }
+  if (merged.companionId.length > 64 || !SAFE_ID_RE.test(merged.companionId)) {
+    merged.companionId = defaults.companionId;
+  }
+  if (!ALLOWED_POSITIONS.has(merged.companionPosition)) {
+    merged.companionPosition = defaults.companionPosition;
   }
 
   merged.disabledSites = sanitizeSiteList(merged.disabledSites);

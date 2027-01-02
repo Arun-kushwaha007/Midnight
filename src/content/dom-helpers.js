@@ -108,8 +108,10 @@ export function detectAlreadyDark() {
       return true;
     }
 
-    const shell = doc.querySelector?.('#app, #root, main');
-    if (shell) {
+    const shells = typeof doc.querySelectorAll === 'function'
+      ? Array.from(doc.querySelectorAll('#app, #root, main') ?? [])
+      : [doc.querySelector?.('#app, #root, main')].filter(Boolean);
+    for (const shell of shells) {
       const shellBg = parseColor(win.getComputedStyle(shell)?.backgroundColor);
       if (shellBg && shellBg.a >= 0.25) {
         return getRelativeLuminance(shellBg) < ALREADY_DARK_LUMINANCE;
@@ -190,8 +192,10 @@ export function syncFilterOverlay(settings, active) {
     return;
   }
 
-  const rawDim = Number(settings?.mediaDim ?? 90) / 100;
-  const rawBright = Math.max(Number(settings?.brightness ?? 100) / 100, 0.5);
+  const dimVal = Number(settings?.mediaDim ?? 90);
+  const brightVal = Number(settings?.brightness ?? 100);
+  const rawDim = (Number.isFinite(dimVal) ? dimVal : 90) / 100;
+  const rawBright = Math.max((Number.isFinite(brightVal) ? brightVal : 100) / 100, 0.5);
   const compensated = Number(Math.min(1.2, rawDim / rawBright).toFixed(3));
   root.style?.setProperty?.('--midnight-media-dim-compensated', String(compensated));
 
@@ -363,6 +367,9 @@ export function classifyElement(el, theme, settings, selfStyleTargets) {
     );
     if (isCodeContainer && hasLightGradient(style.backgroundImage, style)) {
       el.setAttribute('data-midnight-gradient', '1');
+    }
+    if (isCodeContainer && hasVisibleLightBorder(style)) {
+      el.setAttribute('data-midnight-border', '1');
     }
     if (!hasLightInnerSurface && !findLightBadge(el, win)) {
       // Links keep the normal link handling below instead of a fixed code color.

@@ -131,7 +131,9 @@ export function resolveSiteSettings(settings, url) {
   if (!rules || typeof rules !== 'object') return settings;
   const fullKey = getHostOverrideKey(url);
   if (!fullKey) return settings;
-  const colonIdx = fullKey.indexOf(':');
+  const isBracketed = fullKey.startsWith('[');
+  const closeIdx = isBracketed ? fullKey.indexOf(']') : -1;
+  const colonIdx = isBracketed ? (closeIdx !== -1 ? fullKey.indexOf(':', closeIdx + 1) : -1) : fullKey.indexOf(':');
   const hostOnly = fullKey !== 'file://' && colonIdx !== -1 ? fullKey.slice(0, colonIdx) : fullKey;
   const rule = (Object.hasOwn(rules, fullKey) && rules[fullKey])
     || (hostOnly !== fullKey && Object.hasOwn(rules, hostOnly) && rules[hostOnly])

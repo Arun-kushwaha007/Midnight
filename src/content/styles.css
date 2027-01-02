@@ -127,7 +127,19 @@ pre.highlight,
     background-color: transparent !important;
     color: #000000 !important;
   }
-  [data-midnight-text] {
+  [data-midnight-text],
+  a[data-midnight-text],
+  [data-midnight-code-fg],
+  [data-midnight-fg-boosted] {
+    color: #000000 !important;
+  }
+  [data-midnight-border="1"] {
+    border-color: #cccccc !important;
+  }
+  input,
+  textarea,
+  select {
+    background-color: transparent !important;
     color: #000000 !important;
   }
 }

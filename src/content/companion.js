@@ -17,6 +17,7 @@ const IDLE_SLEEP_MS = 45000;
 
 let buddyDismissed = false;
 let lastCompanionChoice;
+let lastCompanionCoords;
 let buddyBubbleTimer = null;
 let heartTimer = null;
 let clickSuppressTimer = null;
@@ -224,11 +225,17 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   const buddyKey = `${buddy.id}-${settings?.companionPosition}`;
   if (host?.dataset.buddyKey === buddyKey) {
     host.style.setProperty('--midnight-buddy-size', `${buddySize}px`);
-    if (host.style.left && host.style.top) {
+    if (settings?.companionCoords === null && lastCompanionCoords) {
+      host.style.left = '';
+      host.style.top = '';
+      host.style.right = '';
+      host.style.bottom = '';
+    } else if (host.style.left && host.style.top) {
       clampHostPosition(host, parseFloat(host.style.left), parseFloat(host.style.top), buddySize);
     } else {
       applySavedCoords(host, settings?.companionCoords, buddySize);
     }
+    lastCompanionCoords = settings?.companionCoords ?? null;
     if (activeBuddyContext) {
       activeBuddyContext.buddy = buddy;
       activeBuddyContext.theme = theme;
@@ -237,6 +244,7 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     }
     return;
   }
+  lastCompanionCoords = settings?.companionCoords ?? null;
   removeAnimeBuddy();
 
   host = document.createElement('div');
@@ -323,7 +331,11 @@ export function syncAnimeBuddy(isActive, theme, settings) {
     const rect = host.getBoundingClientRect();
     origX = rect.left;
     origY = rect.top;
-    btn.setPointerCapture?.(e.pointerId);
+    try {
+      btn.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on synthetic or inactive pointers.
+    }
   });
 
   btn.addEventListener('pointermove', (e) => {
@@ -342,7 +354,13 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   btn.addEventListener('pointerup', (e) => {
     if (!isDragging) return;
     isDragging = false;
-    btn.releasePointerCapture?.(e.pointerId);
+    try {
+      if (btn.hasPointerCapture?.(e.pointerId) !== false) {
+        btn.releasePointerCapture?.(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer release errors if capture was already lost.
+    }
     suppressTrailingClick();
     if (!hasMoved) {
       activateBuddy();
@@ -368,7 +386,13 @@ export function syncAnimeBuddy(isActive, theme, settings) {
   btn.addEventListener('pointercancel', (e) => {
     if (!isDragging) return;
     isDragging = false;
-    btn.releasePointerCapture?.(e.pointerId);
+    try {
+      if (btn.hasPointerCapture?.(e.pointerId) !== false) {
+        btn.releasePointerCapture?.(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer release errors if capture was already lost.
+    }
   });
 
   btn.addEventListener('lostpointercapture', () => {

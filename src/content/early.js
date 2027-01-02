@@ -1,5 +1,5 @@
 import { getTheme, themeToCssVars } from '../themes.js';
-import { getSettings } from '../utils/storage.js';
+import { getSettings } from '../utils/storage-read.js';
 import { resolveEffectiveEnabled, resolveSiteSettings } from '../utils/settings-rules.js';
 import { EARLY_STYLE_ID, ENGINE_STYLE_ID, isSiteInList, isTopFrame } from '../utils/frame-utils.js';
 

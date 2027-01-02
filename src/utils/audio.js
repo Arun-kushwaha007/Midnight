@@ -236,6 +236,7 @@ function fallbackSpeech(buddy, quoteIndex, opts) {
   playAnimeChime(buddy.id, opts);
   const jaQuotes = buddy.japanese?.length ? buddy.japanese : [];
   if (jaQuotes.length > 0) {
+    ensureVoicesListener();
     const jaText = jaQuotes[quoteIndex % jaQuotes.length];
     const pitch = PITCH_MAP[buddy.id] ?? 1.3;
     speakJapanese(jaText, pitch, opts);
@@ -256,10 +257,6 @@ export function playCompanionAudio(buddy, quoteIndex = 0, voiceEnabled = true, o
   const factor = resolveVolumeFactor(opts?.volume ?? 85);
   if (factor <= 0) return;
   claimCrossTabAudio();
-
-  // Warm up Chromium's asynchronous voice list lazily when voice playback is requested.
-  ensureVoicesListener();
-  refreshVoices();
 
   const audioList = buddy.audioList?.length
     ? buddy.audioList

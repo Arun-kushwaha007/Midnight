@@ -105,6 +105,7 @@ function splitColorArgs(inner) {
   }
 
   if (slashIdx === -1 && parts.length === 4) {
+    if (!mainPart.includes(',')) return null;
     return { parts: parts.slice(0, 3), alphaRaw: parts[3] };
   }
   if (parts.length !== 3) return null;
@@ -337,6 +338,7 @@ export function hasLightGradient(bgImage, style) {
   let match;
   let gradCount = 0;
   let visibleCount = 0;
+  const gradRanges = [];
 
   while ((match = gradRe.exec(bgImage)) !== null) {
     gradCount += 1;
@@ -349,6 +351,7 @@ export function hasLightGradient(bgImage, style) {
       i += 1;
     }
     if (depth !== 0) return false;
+    gradRanges.push([match.index, i]);
     gradRe.lastIndex = i;
 
     const args = splitTopLevel(bgImage.slice(start, i - 1), true);
@@ -369,6 +372,22 @@ export function hasLightGradient(bgImage, style) {
         visibleCount += 1;
         if (getRelativeLuminance(parsed) <= 0.40) return false;
       }
+    }
+  }
+
+  if (gradCount > 0 && visibleCount > 0) {
+    let rest = '';
+    let cursor = 0;
+    for (const [start, end] of gradRanges) {
+      rest += bgImage.slice(cursor, start);
+      cursor = end;
+    }
+    rest += bgImage.slice(cursor);
+    const extraLayers = splitTopLevel(rest, true) ?? [];
+    for (const layer of extraLayers) {
+      if (!layer) continue;
+      const parsed = parseColorRaw(layer);
+      if (!parsed || (parsed.a >= 0.05 && getRelativeLuminance(parsed) <= 0.40)) return false;
     }
   }
 

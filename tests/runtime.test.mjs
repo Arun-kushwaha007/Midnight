@@ -247,6 +247,7 @@ describe('Background badge & deduplicated sync', () => {
 describe('Audio & companion viewport clamping', () => {
   it('does not call speechSynthesis.getVoices() at module load', async () => {
     let getVoicesCalls = 0;
+    const prevAudio = globalThis.Audio;
     globalThis.speechSynthesis = {
       getVoices: () => {
         getVoicesCalls += 1;
@@ -259,19 +260,38 @@ describe('Audio & companion viewport clamping', () => {
       constructor(t) { this.text = t; }
     };
 
-    const audioMod = await import(`../src/utils/audio.js?t=${Date.now()}_lazy`);
-    assert.equal(getVoicesCalls, 0);
+    let audioMod = null;
+    try {
+      audioMod = await import(`../src/utils/audio.js?t=${Date.now()}_lazy`);
+      assert.equal(getVoicesCalls, 0);
 
-    // Calling with voiceEnabled=false must not warm voices either.
-    audioMod.playCompanionAudio({ id: 'miku' }, 0, false);
-    assert.equal(getVoicesCalls, 0);
+      // Calling with voiceEnabled=false must not warm voices either.
+      audioMod.playCompanionAudio({ id: 'miku' }, 0, false);
+      assert.equal(getVoicesCalls, 0);
 
-    // Calling with voiceEnabled=true and a buddy warms lazily.
-    audioMod.playCompanionAudio({ id: 'miku', japanese: [] }, 0, true);
-    assert.equal(getVoicesCalls, 1);
+      // Calling with voiceEnabled=true and no Japanese fallback lines must not touch getVoices().
+      audioMod.playCompanionAudio({ id: 'miku', japanese: [] }, 0, true);
+      assert.equal(getVoicesCalls, 0);
 
-    delete globalThis.speechSynthesis;
-    delete globalThis.SpeechSynthesisUtterance;
+      // Calling with audioList MP3 playback must not touch getVoices() unless falling back to speech.
+      globalThis.Audio = class {
+        addEventListener() {}
+        removeEventListener() {}
+        pause() {}
+        play() { return Promise.resolve(); }
+      };
+      audioMod.playCompanionAudio({ id: 'miku', audioList: ['a.mp3'], japanese: ['ミク'] }, 0, true);
+      assert.equal(getVoicesCalls, 0);
+
+      // Calling speech fallback with Japanese lines warms lazily.
+      audioMod.playCompanionAudio({ id: 'miku', japanese: ['ミク'] }, 0, true);
+      assert.equal(getVoicesCalls, 1);
+    } finally {
+      audioMod?.stopCompanionAudio();
+      globalThis.Audio = prevAudio;
+      delete globalThis.speechSynthesis;
+      delete globalThis.SpeechSynthesisUtterance;
+    }
   });
   it('reuses a single AudioContext across chime calls and ignores AbortError', async () => {
     let ctxCreated = 0;

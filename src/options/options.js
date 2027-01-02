@@ -4,6 +4,7 @@ import { playCompanionAudio } from '../utils/audio.js';
 import { getSettings, saveSettings } from '../utils/storage.js';
 import { exportSettingsJson, importSettingsJson } from '../utils/backup.js';
 import { applyPopupTheme } from '../popup/popup-helpers.js';
+import { normalizeDomain } from '../utils/frame-utils.js';
 
 const MAX_BACKUP_BYTES = 512 * 1024;
 
@@ -121,7 +122,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   ruleForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const host = inputRuleHost.value.trim().toLowerCase().replace(/\.+$/, '').replace(/^(?:www\.)+/, '');
+    const rawHost = inputRuleHost.value.trim();
+    let host = normalizeDomain(rawHost);
+    if (rawHost.includes('://')) {
+      try {
+        const parsed = new URL(rawHost);
+        const h = normalizeDomain(parsed.hostname);
+        host = parsed.port ? `${h}:${parsed.port}` : h;
+      } catch {
+        host = '';
+      }
+    }
     if (!host) return;
     const rule = {};
     if (selectRuleTheme.value) rule.themeId = selectRuleTheme.value;
@@ -161,6 +172,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       studyMinutes: Number(inputStudyMinutes.value) || 25,
       breakMinutes: Number(inputBreakMinutes.value) || 5,
     });
+    inputStudyMinutes.value = String(current.studyMinutes ?? 25);
+    inputBreakMinutes.value = String(current.breakMinutes ?? 5);
     showStatus(current.studyTimerEnabled ? `Study timer active (${current.studyMinutes} min).` : 'Study timer paused.');
   };
   inputStudyEnabled.addEventListener('change', saveStudy);

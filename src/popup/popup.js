@@ -23,6 +23,7 @@ import {
   createThemeButton,
 } from './popup-helpers.js';
 import { renderPopupPreview } from './popup-preview.js';
+import { resolveEffectiveEnabled } from '../utils/settings-rules.js';
 
 const MOOD_PRESETS = {
   cozy: { contrast: 95, brightness: 92, mediaDim: 80, sepia: 15 },
@@ -186,7 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const syncAlreadyDark = (settings) => {
     const isExcluded = Boolean(activeHostname && isHostInList(settings.disabledSites, activeHostname));
-    const show = Boolean(settings.enabled && activeHostname && pageStatus?.alreadyDark && !isExcluded);
+    const show = Boolean(resolveEffectiveEnabled(settings) && activeHostname && pageStatus?.alreadyDark && !isExcluded);
     if (alreadyDarkBanner) alreadyDarkBanner.hidden = !show;
     if (!show) return;
     const isForced = Boolean(isHostInList(settings.forcedSites, activeHostname));

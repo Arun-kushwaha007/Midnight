@@ -5,6 +5,7 @@ import path from 'node:path';
 import { THEMES } from '../src/themes.js';
 import {
   ANIME_BUDDY_REGISTRY,
+  MINIMAL_COMPANION_REGISTRY,
   ANIME_BUDDY_QUOTES,
   COMPANION_OPTIONS,
   resolveCompanion,
@@ -94,6 +95,9 @@ describe('Anime Buddies Registry', () => {
 
   it('COMPANION_OPTIONS contains auto option plus all registered companions', () => {
     assert.equal(COMPANION_OPTIONS[0].id, 'auto');
-    assert.equal(COMPANION_OPTIONS.length, Object.keys(ANIME_BUDDY_REGISTRY).length + 1);
+    assert.equal(
+      COMPANION_OPTIONS.length,
+      Object.keys(ANIME_BUDDY_REGISTRY).length + Object.keys(MINIMAL_COMPANION_REGISTRY).length + 1
+    );
   });
 });

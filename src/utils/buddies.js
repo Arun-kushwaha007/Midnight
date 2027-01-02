@@ -1,4 +1,5 @@
 import { BUDDY_SVGS } from './buddy-svgs.js';
+import { MINIMAL_SVGS } from './minimal-svgs.js';
 
 export const ANIME_BUDDY_REGISTRY = {
   demonslayer: {
@@ -171,12 +172,64 @@ export const ANIME_BUDDY_REGISTRY = {
   },
 };
 
+export const MINIMAL_COMPANION_REGISTRY = {
+  moon: {
+    id: 'moon',
+    name: 'Sleepy Moon',
+    series: 'Minimal',
+    style: 'minimal',
+    quote: 'Rest your eyes, stay cozy.',
+    quotes: ['Rest your eyes, stay cozy.', 'Soft glow for late-night reading.'],
+    japanese: [],
+    audioList: [],
+    svg: MINIMAL_SVGS.moon,
+  },
+  cat: {
+    id: 'cat',
+    name: 'Lo-fi Cat',
+    series: 'Minimal',
+    style: 'minimal',
+    quote: 'Purring through the docs...',
+    quotes: ['Purring through the docs...', 'One more chapter, then a stretch.'],
+    japanese: [],
+    audioList: [],
+    svg: MINIMAL_SVGS.cat,
+  },
+  mug: {
+    id: 'mug',
+    name: 'Steaming Mug',
+    series: 'Minimal',
+    style: 'minimal',
+    quote: 'Warm sips & calm focus.',
+    quotes: ['Warm sips & calm focus.', 'Take a breath and hydrate.'],
+    japanese: [],
+    audioList: [],
+    svg: MINIMAL_SVGS.mug,
+  },
+  ghost: {
+    id: 'ghost',
+    name: 'Pixel Ghost',
+    series: 'Minimal',
+    style: 'minimal',
+    quote: 'Boo... just checking your posture!',
+    quotes: ['Boo... just checking your posture!', 'Haunting bright white backgrounds.'],
+    japanese: [],
+    audioList: [],
+    svg: MINIMAL_SVGS.ghost,
+  },
+};
+
 export const ANIME_BUDDY_QUOTES = Object.fromEntries(
   Object.entries(ANIME_BUDDY_REGISTRY).map(([k, v]) => [k, v.quote])
 );
 
 export const COMPANION_OPTIONS = [
   { id: 'auto', name: 'Auto (Match Theme)', series: 'Adaptive' },
+  ...Object.values(MINIMAL_COMPANION_REGISTRY).map((b) => ({
+    id: b.id,
+    name: b.name,
+    series: b.series,
+  })),
   ...Object.values(ANIME_BUDDY_REGISTRY).map((b) => ({
     id: b.id,
     name: b.name,
@@ -188,13 +241,18 @@ export const COMPANION_OPTIONS = [
  * Resolve companion metadata according to user companion choice and active theme.
  * @param {string} [companionId]
  * @param {string} [themeId]
- * @returns {typeof ANIME_BUDDY_REGISTRY[keyof typeof ANIME_BUDDY_REGISTRY] | null}
+ * @returns {typeof ANIME_BUDDY_REGISTRY[keyof typeof ANIME_BUDDY_REGISTRY] | typeof MINIMAL_COMPANION_REGISTRY[keyof typeof MINIMAL_COMPANION_REGISTRY] | null}
  */
 export function resolveCompanion(companionId = 'auto', themeId = 'dracula') {
   if (companionId && companionId !== 'auto') {
-    return ANIME_BUDDY_REGISTRY[companionId] ?? null;
+    if (Object.hasOwn(MINIMAL_COMPANION_REGISTRY, companionId)) {
+      return MINIMAL_COMPANION_REGISTRY[companionId];
+    }
+    return Object.hasOwn(ANIME_BUDDY_REGISTRY, companionId) ? ANIME_BUDDY_REGISTRY[companionId] : null;
   }
-  return ANIME_BUDDY_REGISTRY[themeId] ?? ANIME_BUDDY_REGISTRY.demonslayer;
+  return Object.hasOwn(ANIME_BUDDY_REGISTRY, themeId)
+    ? ANIME_BUDDY_REGISTRY[themeId]
+    : ANIME_BUDDY_REGISTRY.demonslayer;
 }
 
 /**

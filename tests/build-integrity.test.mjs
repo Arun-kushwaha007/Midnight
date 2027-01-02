@@ -12,15 +12,17 @@ describe('Build output integrity (single serialized run)', () => {
     assert.equal(engineCode.split(JSON.stringify(rawStyles)).length - 1, 1);
 
     const earlyCode = fs.readFileSync('dist/chrome/src/content/early.js', 'utf8');
-    assert.ok(Buffer.byteLength(earlyCode, 'utf8') < 25000);
+    assert.ok(Buffer.byteLength(earlyCode, 'utf8') < 23500);
     assert.equal(earlyCode.includes('classifyElement'), false);
     assert.equal(earlyCode.includes('hasLightGradient'), false);
+    assert.equal(engineCode.includes('    <path d='), true, 'bundler must preserve SVG template literal indentation');
 
     const chromeManifest = JSON.parse(fs.readFileSync('dist/chrome/manifest.json', 'utf8'));
     assert.equal(chromeManifest.web_accessible_resources[0].use_dynamic_url, true);
     assert.ok(chromeManifest.content_scripts.every((entry) => entry.match_origin_as_fallback === true));
 
     const firefoxManifest = JSON.parse(fs.readFileSync('dist/firefox/manifest.json', 'utf8'));
+    assert.equal(firefoxManifest.browser_specific_settings.gecko.strict_min_version, '140.0');
     for (const built of [chromeManifest, firefoxManifest]) {
       assert.deepEqual(Object.keys(built.commands), ['toggle-site', 'cycle-theme']);
     }

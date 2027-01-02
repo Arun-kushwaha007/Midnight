@@ -5,7 +5,7 @@
 
 **Turn any blinding light-mode website into a calm, aesthetic dark-mode experience.**
 
-Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension for **Chrome**, **Edge**, **Brave**, **Arc**, and **Firefox**. Built with pure Vanilla JavaScript and CSS (`~0.64 MB` total bundle), it injects root theme variables at `document_start` to prevent white flashes while preserving images, videos, SVGs, and code block legibility.
+Midnight is a zero-dependency, privacy-first **Manifest V3** browser extension for **Chrome**, **Edge**, **Brave**, **Arc**, and **Firefox**. Built with pure Vanilla JavaScript and CSS (`~0.65 MB` total bundle), it injects root theme variables at `document_start` to prevent white flashes while preserving images, videos, SVGs, and code block legibility.
 
 ---
 
@@ -69,7 +69,7 @@ To change the keys in Chrome, Edge, Brave or Arc, open `chrome://extensions/shor
 
 ## 🛠️ Development, Testing & Store Packaging
 
-Requires **Node.js v18+** (uses zero external npm packages, only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:zlib`):
+Requires **Node.js v22+** (uses zero external npm packages, only `node:test`, `node:assert`, `node:fs`, `node:path`, `node:zlib`):
 
 ```bash
 # Run all unit & manifest tests

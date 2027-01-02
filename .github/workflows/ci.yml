@@ -6,6 +6,13 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -19,8 +26,8 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Verify popup DOM IDs
-        run: node scripts/verify_popup.mjs
+      - name: Verify popup and options DOM IDs
+        run: npm run verify:popup
 
-      - name: Build Chrome and Firefox bundles
-        run: npm run build
+      - name: Build and package Chrome and Firefox bundles
+        run: npm run package

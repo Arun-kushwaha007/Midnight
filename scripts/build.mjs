@@ -82,23 +82,118 @@ function bundleToIife(entryRelPath) {
     const cssPath = path.join(ROOT, 'src/content/styles.css');
     const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
     bundled = bundled.replace("/* @midnight-css */ ''", () => cssLiteral);
-  } else if (bundled.includes('__MIDNIGHT_ENGINE_CSS__')) {
-    const cssPath = path.join(ROOT, 'src/content/styles.css');
-    const cssLiteral = JSON.stringify(fs.readFileSync(cssPath, 'utf8'));
-    bundled = bundled.replaceAll('__MIDNIGHT_ENGINE_CSS__', () => cssLiteral);
   }
 
-  // Strip standalone JSDoc blocks, full-line comments, and leading indent from dist bundles.
-  bundled = bundled
-    .replace(/^[ \t]*\/\*\*[\s\S]*?\*\/[ \t]*\r?\n?/gm, '')
-    .replace(/^[ \t]*\/\/[^\r\n]*\r?\n?/gm, '')
-    .replace(/^[ \t]+/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  // Strip standalone line/JSDoc comments and leading indent ONLY outside string/template literals.
+  bundled = stripBundleCommentsAndIndent(bundled);
 
   const output = `(() => {\n'use strict';\n${bundled}\n})();\n`;
   new vm.Script(output, { filename: entryRelPath });
   return output;
+}
+
+/**
+ * Strip full-line // comments, standalone block comments, and leading indentation outside
+ * single-quoted, double-quoted, and template literals so embedded SVGs/CSS/strings stay intact.
+ * @param {string} source
+ * @returns {string}
+ */
+function stripBundleCommentsAndIndent(source) {
+  let out = '';
+  let i = 0;
+  let state = 'code';
+  let lineStart = true;
+  const tplBraces = [];
+
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (state === 'single' || state === 'double') {
+      out += ch;
+      if (ch === '\\' && next !== undefined) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if ((state === 'single' && ch === "'") || (state === 'double' && ch === '"')) {
+        state = 'code';
+      }
+      lineStart = ch === '\n';
+      i += 1;
+      continue;
+    }
+
+    if (state === 'template') {
+      out += ch;
+      if (ch === '\\' && next !== undefined) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        state = 'code';
+      } else if (ch === '$' && next === '{') {
+        out += '{';
+        tplBraces.push(1);
+        state = 'code';
+        i += 2;
+        lineStart = false;
+        continue;
+      }
+      lineStart = ch === '\n';
+      i += 1;
+      continue;
+    }
+
+    if (lineStart) {
+      let j = i;
+      while (j < source.length && (source[j] === ' ' || source[j] === '\t')) j += 1;
+      if (source[j] === '/' && source[j + 1] === '/') {
+        while (j < source.length && source[j] !== '\n') j += 1;
+        i = source[j] === '\n' ? j + 1 : j;
+        lineStart = true;
+        continue;
+      }
+      if (source[j] === '/' && source[j + 1] === '*') {
+        const end = source.indexOf('*/', j + 2);
+        if (end !== -1) {
+          let k = end + 2;
+          while (k < source.length && (source[k] === ' ' || source[k] === '\t')) k += 1;
+          if (source[k] === '\r') k += 1;
+          if (source[k] === '\n') {
+            i = k + 1;
+            lineStart = true;
+            continue;
+          }
+        }
+      }
+      i = j;
+    }
+
+    const c = source[i];
+    if (c === undefined) break;
+    if (c === "'") {
+      state = 'single';
+    } else if (c === '"') {
+      state = 'double';
+    } else if (c === '`') {
+      state = 'template';
+    } else if (tplBraces.length > 0 && c === '{') {
+      tplBraces[tplBraces.length - 1] += 1;
+    } else if (tplBraces.length > 0 && c === '}') {
+      tplBraces[tplBraces.length - 1] -= 1;
+      if (tplBraces[tplBraces.length - 1] === 0) {
+        tplBraces.pop();
+        state = 'template';
+      }
+    }
+    out += c;
+    lineStart = c === '\n';
+    i += 1;
+  }
+
+  return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function assertNoTopLevelCollisions(moduleChunks, entryRelPath) {
@@ -153,7 +248,7 @@ function createManifest(commonManifest, target) {
     browser_specific_settings: {
       gecko: {
         id: 'midnight@ak.project',
-        strict_min_version: '109.0',
+        strict_min_version: '140.0',
         data_collection_permissions: {
           required: ['none'],
         },

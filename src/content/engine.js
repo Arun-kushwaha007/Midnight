@@ -207,7 +207,7 @@ function watchPageDarkMode() {
   const root = document.documentElement;
   if (darkWatchObserver || !root || typeof MutationObserver !== 'function') return;
   darkWatchObserver = new MutationObserver(() => {
-    if (!currentSettings?.enabled || isSiteInList(currentSettings.disabledSites)) return;
+    if (!resolveEffectiveEnabled(currentSettings) || isSiteInList(currentSettings.disabledSites)) return;
     if (isSiteInList(currentSettings.forcedSites) || !detectAlreadyDark()) {
       stopWatchingPageDarkMode();
       pageAlreadyDark = false;
@@ -387,7 +387,37 @@ function activate(settings) {
   }
 }
 
+let osThemeMedia = null;
+let lastRawSettings = null;
+
+function handleOsThemeChange() {
+  if (lastRawSettings?.autoMode === 'os') {
+    handleSettingsUpdate(lastRawSettings);
+  }
+}
+
+function syncOsThemeListener(settings) {
+  const shouldWatch = settings?.autoMode === 'os';
+  if (!shouldWatch) {
+    osThemeMedia?.removeEventListener?.('change', handleOsThemeChange);
+    osThemeMedia = null;
+    return;
+  }
+  if (osThemeMedia) return;
+  try {
+    const mq = globalThis.window?.matchMedia?.('(prefers-color-scheme: dark)');
+    if (mq?.addEventListener) {
+      mq.addEventListener('change', handleOsThemeChange);
+      osThemeMedia = mq;
+    }
+  } catch {
+    // Ignore matchMedia errors in restricted contexts.
+  }
+}
+
 function handleSettingsUpdate(settings) {
+  lastRawSettings = settings;
+  syncOsThemeListener(settings);
   if (resolveEffectiveEnabled(settings)) {
     activate(resolveSiteSettings(settings, globalThis.location?.href ?? ''));
   } else {
@@ -432,7 +462,14 @@ if (!alreadyInitialized) {
   }
 
   const storageApi = (globalThis.browser ?? globalThis.chrome)?.storage;
-  storageApi?.onChanged?.addListener(refreshSettings);
+  storageApi?.onChanged?.addListener((changes, areaName) => {
+    if (areaName && areaName !== 'sync' && areaName !== 'local') return;
+    if (changes && typeof changes === 'object') {
+      const keys = Object.keys(changes);
+      if (keys.length === 1 && keys[0] === '__midnightUseLocal') return;
+    }
+    refreshSettings();
+  });
 
   if (typeof document !== 'undefined' && document.documentElement) {
     globalThis.__midnightEngineOwned = true;

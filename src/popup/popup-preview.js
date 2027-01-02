@@ -1,5 +1,6 @@
 import { getTheme } from '../themes.js';
 import { resolveCompanion } from '../utils/buddies.js';
+import { resolveEffectiveEnabled } from '../utils/settings-rules.js';
 import { isHostInList, applyPopupTheme } from './popup-helpers.js';
 
 /**
@@ -32,20 +33,21 @@ export function renderPopupPreview({
   const theme = getTheme(settings.themeId);
   applyPopupTheme(theme);
 
+  const isSettingOn = resolveEffectiveEnabled(settings);
   const isSiteExcluded = Boolean(activeHostname && isHostInList(settings.disabledSites, activeHostname));
   const isPausedDark = Boolean(
-    settings.enabled &&
+    isSettingOn &&
     pageStatus?.alreadyDark &&
     activeHostname &&
     !isSiteExcluded &&
     !isHostInList(settings.forcedSites, activeHostname),
   );
-  const isEffectiveOn = Boolean(settings.enabled && !isSiteExcluded && !isPausedDark);
+  const isEffectiveOn = Boolean(isSettingOn && !isSiteExcluded && !isPausedDark);
 
   document.body.classList.toggle('is-enabled', isEffectiveOn);
   previewThemeName.textContent = theme.name;
-  previewBadge.textContent = !settings.enabled || isSiteExcluded ? 'OFF' : isPausedDark ? 'PAUSED' : 'ON';
-  statusCaption.textContent = !settings.enabled
+  previewBadge.textContent = !isSettingOn || isSiteExcluded ? 'OFF' : isPausedDark ? 'PAUSED' : 'ON';
+  statusCaption.textContent = !isSettingOn
     ? 'Snoozing in daylight'
     : isSiteExcluded
       ? 'Paused on this site'
